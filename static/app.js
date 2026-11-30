@@ -1214,6 +1214,19 @@ function outline(x0, y0, x1, y1, lw, pad = 2) {
   return {a, b, c, d};
 }
 
+/* Hold Shift: the clean picture. Boxes, tags, candidates and guides all go while it is held,
+ * so the target can be judged without an outline sitting on its edge. Zoom and pan still work;
+ * drawing and editing do not, since nothing should change while it cannot be seen. */
+let peek = false;
+function setPeek(on) {
+  if (peek === on) return;
+  peek = on;
+  $('#peeknote').classList.toggle('on', on);
+  render();
+  const lp = $('#loupe');
+  if (lp.style.display === 'block' && hover) loupe(hover.x, hover.y);
+}
+
 function render() {
   const [W, H] = stageSize();
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
@@ -1223,6 +1236,7 @@ function render() {
   if (bright) ctx.filter = `brightness(${100 + bright}%)`;
   ctx.drawImage(img, viewport.x, viewport.y, iw * viewport.s, ih * viewport.s);
   ctx.filter = 'none';
+  if (peek) return;                              // Shift held: the picture and nothing else
 
   cands.forEach((c, i) => {
     const [x0, y0] = toScr(c.box[0], c.box[1]), [x1, y1] = toScr(c.box[2], c.box[3]);
@@ -1321,7 +1335,7 @@ function loupe(px, py) {
   lctx.drawImage(img, ix - R / 2, iy - R / 2, R, R, 0, 0, 210, 210);
   lctx.filter = 'none';
   const ox = ix - R / 2, oy = iy - R / 2;
-  boxes.forEach(b => {
+  if (!peek) boxes.forEach(b => {
     lctx.strokeStyle = colorOf(b[4]); lctx.lineWidth = 2;
     lctx.strokeRect((b[0] - ox) * Z, (b[1] - oy) * Z, (b[2] - b[0]) * Z, (b[3] - b[1]) * Z);
   });
@@ -1372,7 +1386,7 @@ stage.addEventListener('mousedown', e => {
   if (e.button === 1 || (e.button === 0 && panning(e))) {
     pan = {x: px, y: py}; stage.style.cursor = 'grabbing'; e.preventDefault(); return;
   }
-  if (e.button !== 0) return;
+  if (e.button !== 0 || peek) return;            // labels hidden: look, do not edit
   if (!classes.length) {
     toast('Create a class first - every box has to say what it is', 'err');
     $('#classfilter').focus();
@@ -1569,7 +1583,7 @@ boxMenu.addEventListener('click', e => {
 
 stage.addEventListener('contextmenu', e => {
   e.preventDefault();                              // never the browser's menu over the picture
-  if (busy || onChrome(e) || e.target.closest('#boxmenu')) return;
+  if (busy || peek || onChrome(e) || e.target.closest('#boxmenu')) return;
   const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
   const [ix, iy] = toImg(px, py);
   const under = boxAt(ix, iy);
@@ -2001,10 +2015,20 @@ $('#keys').onclick = () => $('#keysveil').classList.add('on');
 $('#keysclose').onclick = () => $('#keysveil').classList.remove('on');
 $('#keysveil').onclick = e => { if (e.target.id === 'keysveil') e.currentTarget.classList.remove('on'); };
 
+$('#guide').onclick = () => $('#guideveil').classList.add('on');
+$('#guideclose').onclick = () => $('#guideveil').classList.remove('on');
+$('#guideveil').onclick = e => { if (e.target.id === 'guideveil') e.currentTarget.classList.remove('on'); };
+
 /* ---------------------------------------------------------------- keys */
 document.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' ||
       e.target.tagName === 'SELECT') return;
+  // An open help dialog swallows Esc first, so Esc never both closes a dialog and
+  // deselects a box in the same press.
+  if (e.key === 'Escape') {
+    const open = ['#guideveil', '#keysveil'].map($).find(v => v.classList.contains('on'));
+    if (open) { e.preventDefault(); open.classList.remove('on'); return; }
+  }
   if (document.body.dataset.view !== 'annotate') {
     if (e.key === 'Escape') setView('gallery');
     return;
@@ -2016,6 +2040,11 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'Space') { space = true; idleCursor(e); e.preventDefault(); return; }
+  if (e.key === 'Shift') {
+    // Shift on its own only - as part of Ctrl+Shift+Z it must not blank the boxes
+    if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !draw_ && !grab) setPeek(true);
+    return;
+  }
   if (e.key === 'Control' || e.key === 'Meta') { if (!draw_ && !grab) idleCursor(e); return; }
   const k = e.key;
   if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'Z')) {
@@ -2049,6 +2078,7 @@ document.addEventListener('keydown', e => {
   if (k === '0') { fitView(); render(); syncZoom(); return; }
   if (k === '1') { zoomTo(1); return; }
   if (k === '?') { $('#keysveil').classList.toggle('on'); return; }
+  if (k === 'g' || k === 'G') { $('#guideveil').classList.toggle('on'); return; }
   if (k === 's' || k === 'S') { save(); return; }
   if (k === 'n' || k === 'N') { $('#blank').click(); return; }
   if (k === 'r' || k === 'R') { $('#reject').click(); return; }
@@ -2079,9 +2109,13 @@ document.addEventListener('keydown', e => {
   }
 });
 document.addEventListener('keyup', e => {
+  if (e.key === 'Shift') setPeek(false);
   if (e.code === 'Space') space = false;
   if (e.code === 'Space' || e.key === 'Control' || e.key === 'Meta') { if (!pan) idleCursor(e); }
 });
+// Shift released while another window had focus never sends a keyup here: undo it on the way out
+window.addEventListener('blur', () => setPeek(false));
+document.addEventListener('visibilitychange', () => { if (document.hidden) setPeek(false); });
 window.addEventListener('resize', () => {
   if (document.body.dataset.view === 'annotate') { render(); }
 });

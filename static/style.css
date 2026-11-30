@@ -445,12 +445,37 @@ button,input,select,textarea{font:inherit;color:inherit}
 @keyframes slide{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
 
 /* ---------------------------------------------------------------- modal */
-#veil,#clsveil,#keysveil{position:fixed;inset:0;background:rgba(27,34,48,.4);
+#veil,#clsveil,#keysveil,#guideveil{position:fixed;inset:0;background:rgba(27,34,48,.4);
   backdrop-filter:blur(2px);z-index:50;display:none;align-items:center;justify-content:center;
   padding:20px}
-#veil.on,#clsveil.on,#keysveil.on{display:flex}
+#veil.on,#clsveil.on,#keysveil.on,#guideveil.on{display:flex}
 #clsveil{z-index:55}
 #keysveil{z-index:56}
+#guideveil{z-index:56}
+
+/* ------------------------------------------------- "How to decide" guide
+ * Opened from the i button or G. Deliberately wordy: it is the thing a labeller
+ * forgets between sessions, so it states the rule rather than hinting at it. */
+#guideveil .modal .body{max-height:min(74vh,720px);overflow:auto}
+.rulebox{margin:2px 0 14px !important;padding:11px 14px;border-radius:var(--r);
+  background:var(--panel2);border:1px solid var(--line2);color:var(--fg);font-size:13.5px}
+.rulebox b{font-family:inherit !important;font-size:inherit !important;font-weight:700}
+h4.gh{margin:16px 0 7px;font-size:12px;font-weight:700;letter-spacing:.07em;
+  text-transform:uppercase;color:var(--dim)}
+.sizeguide{display:flex;flex-direction:column;gap:7px;margin:10px 0 2px}
+.sizeguide>div{display:flex;gap:12px;align-items:flex-start;font-size:13px;line-height:1.5}
+.sizeguide .sz{flex:0 0 94px;font-family:var(--mono);font-size:11.5px;font-weight:700;
+  text-align:center;padding:4px 0;border-radius:var(--r);border:1px solid transparent;
+  white-space:nowrap}
+.sizeguide .sz.big{color:#1f6b45;background:#eefaf3;border-color:#a8dcc0}
+.sizeguide .sz.ok {color:#2f6b3c;background:#f1faf4;border-color:#bfe0c9}
+.sizeguide .sz.mid{color:#8a6410;background:#fdf6e6;border-color:#ebd7a4}
+.sizeguide .sz.no {color:#8c2f25;background:#fdf1f0;border-color:#f3cdc8}
+.sizeguide i{font-style:italic}
+#guideveil .keys{grid-template-columns:1fr}
+#guideveil .keys span b{font-family:inherit;font-size:inherit;font-weight:700}
+.dimnote{margin-top:14px !important;padding-top:11px;border-top:1px solid var(--line);
+  color:var(--dim);font-size:12.5px}
 .modal{background:var(--panel);border:1px solid var(--line2);border-radius:10px;max-width:520px;
   width:100%;box-shadow:0 24px 64px rgba(20,30,45,.26);animation:pop .16s ease-out}
 .modal.wide{max-width:640px}
@@ -575,3 +600,11 @@ kbd{font-family:var(--mono);font-size:11px;background:var(--panel2);border:1px s
 .airow.off{cursor:not-allowed;background:none;box-shadow:none}
 .airow.off .ait{color:var(--dim);font-weight:500}
 .airow.off .ais{color:#b0563f}
+
+/* holding Shift: labels hidden - said where the eye is, and gone the moment Shift is released */
+#peeknote{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:12;display:none;
+  padding:5px 12px;border-radius:999px;background:rgba(16,22,32,.78);color:#fff;font-size:12px;
+  font-weight:600;pointer-events:none;white-space:nowrap}
+#peeknote.on{display:block}
+#peeknote kbd{font-family:var(--mono);font-size:11px;background:rgba(255,255,255,.18);border-radius:3px;
+  padding:0 5px;margin-left:2px}

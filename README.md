@@ -368,7 +368,7 @@ so a stray click on the picture cannot leave a label behind.
 
 `→` next · `←` prev · `↑` `↓` cycle class · `2`…`9` pick a class · `S` save · `N` mark null ·
 `R` reject · `A` assisted candidates · `E` contrast · `0` fit · `1` 100% · `Ctrl+Z` undo ·
-`Ctrl+Shift+Z` redo · `Del` remove selected box — or, with no box selected, move the frame to
+`Ctrl+Shift+Z` redo · hold `Shift` hide all labels to see the clean image · `Del` remove selected box — or, with no box selected, move the frame to
 Deleted and open the next one · `Esc` deselect · `?` the full list
 
 **Navigating saves.** There is no unsaved-changes prompt — a confirmation on every frame is
