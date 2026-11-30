@@ -221,6 +221,36 @@ def _stamp(d: Path) -> tuple:
     return tuple(out) + (newest, count)
 
 
+_IMSIZE: dict = {}
+
+
+def folder_image_size(d: Path):
+    """
+    (W, H) for the folder, from its first frame. These folders hold one capture size, and
+    reading a header per frame would cost more than the whole scan. (0, 0) if unreadable,
+    which simply turns the size filter off rather than guessing.
+    """
+    key = str(d)
+    if key in _IMSIZE:
+        return _IMSIZE[key]
+    wh = (0, 0)
+    first = images_of(d)[:1]
+    try:
+        from PIL import Image                  # reads just the header
+        for p in first:
+            with Image.open(p) as im:
+                wh = im.size
+    except Exception:
+        # Pillow is not in requirements.txt (Ultralytics brings it). Without this fallback every
+        # box measured 0 px on a plain install, so "under 20 px" matched everything.
+        for p in first:
+            im = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE)
+            if im is not None:
+                wh = (im.shape[1], im.shape[0])
+    _IMSIZE[key] = wh
+    return wh
+
+
 def scan_frames(d: Path):
     """[(name, has_label, n_boxes, classes, status)] for a folder, cached on directory mtime."""
     key = str(d)
@@ -229,10 +259,11 @@ def scan_frames(d: Path):
     if hit and hit[0] == stamp:
         return hit[1]
     rj = rejected_set(d)
+    wh = folder_image_size(d)
     rows = []
     for p in images_of(d):
-        has, n, cls = label_counts(d, p.stem)
-        rows.append((p.name, has, n, cls, status_of(has, n, p.name, rj)))
+        has, n, cls, px = label_counts(d, p.stem, wh)
+        rows.append((p.name, has, n, cls, status_of(has, n, p.name, rj), px))
     _SCAN[key] = (stamp, rows)
     return rows
 
@@ -439,18 +470,24 @@ def write_boxes(lp: Path, boxes, w: int, h: int) -> int:
     return len(lines)
 
 
-def label_counts(d: Path, stem: str):
+def label_counts(d: Path, stem: str, wh=(0, 0)):
     """
-    (has_label, n_boxes, {class: boxes of it}) for one frame, without loading the image.
+    (has_label, n_boxes, {class: boxes of it}, [(class, longest side in px), ...]) for one
+    frame, without loading the image.
 
     Per class rather than a set of ids: a frame with three gulls in it counts as three towards
     the bird total, and the class manager's "delete this class removes N boxes" has to be the
     number it will actually remove.
+
+    The px sizes let the gallery filter by box size. Labels are normalised, so turning them
+    back into pixels needs the image size; `wh` is the folder's, read once (see
+    folder_image_size) rather than per frame, which would triple the cost of a scan.
     """
     lp = label_dir(d) / (stem + ".txt")
     if not lp.exists():
-        return False, 0, {}
-    n, cls = 0, {}
+        return False, 0, {}, []
+    W, H = wh
+    n, cls, px = 0, {}, []
     for line in lp.read_text().splitlines():
         t = line.split()
         if len(t) != 5:
@@ -458,10 +495,12 @@ def label_counts(d: Path, stem: str):
         n += 1
         try:
             c = int(float(t[0]))
+            lo = max(float(t[3]) * W, float(t[4]) * H) if W else 0.0
         except ValueError:
             continue
         cls[c] = cls.get(c, 0) + 1
-    return True, n, cls
+        px.append((c, round(lo, 1)))
+    return True, n, cls, px
 
 
 def status_of(has_label, n_boxes, name, rejected):
@@ -697,7 +736,7 @@ def folders():
         rel = "." if d == root else d.relative_to(root).as_posix()
         counts = {"unassigned": 0, "annotated": 0, "null": 0, "rejected": 0, "deleted": 0}
         dm = deleted_map(d)
-        for name, _, _, _, st in scan_frames(d):
+        for name, _, _, _, st, _px in scan_frames(d):
             counts["deleted" if name in dm else st] += 1
         out.append({"name": rel, "count": info["images"], "layout": info["layout"], **counts})
 
@@ -754,7 +793,7 @@ def class_usage():
     use, files = {}, 0
     for f in folders():
         d = folder_dir(f["name"])
-        for _name, has, _n, cls, _st in scan_frames(d):
+        for _name, has, _n, cls, _st, _px in scan_frames(d):
             if not has:
                 continue
             files += 1
@@ -852,10 +891,19 @@ def set_classes(req: ClassReq):
 
 @app.get("/api/frames")
 def frames(folder: str, status: str = "all", page: int = 1, per: int = 60, q: str = "",
-           was: str = ""):
+           was: str = "", cls: str = "", szlt: float = 0, szge: float = 0):
     """
     One page of a tab. The Deleted tab is ordered most recently deleted first, and `was`
     narrows it to frames that were in a given state before they were deleted.
+
+    `cls` (comma-separated class ids) and the size bounds filter on BOXES, not frames, and are
+    applied together: a frame is shown when it holds at least one box that is of a wanted class
+    AND inside the size band. Asking for "bird under 20 px" therefore finds the frames that have
+    one, rather than every frame that happens to contain a bird somewhere and something small
+    somewhere else.
+
+    Size is the box's LONGEST SIDE in image pixels - max(w, h) after un-normalising against the
+    folder's frame size.
     """
     d = folder_dir(folder)
     notes = {}
@@ -868,7 +916,9 @@ def frames(folder: str, status: str = "all", page: int = 1, per: int = 60, q: st
     counts = {"all": 0, "unassigned": 0, "annotated": 0, "null": 0, "rejected": 0, "deleted": 0}
     was_counts = {"unassigned": 0, "annotated": 0, "null": 0, "rejected": 0}
     needle = q.strip().lower()
-    for name, _has, n, cls, base in scan_frames(d):
+    want = {int(x) for x in cls.split(",") if x.strip().lstrip("-").isdigit()}
+    sized = bool(want) or szlt > 0 or szge > 0
+    for name, _has, n, cls_, base, bpx in scan_frames(d):
         st = "deleted" if name in dm else base
         counts[st] += 1
         counts["all"] += 1
@@ -880,8 +930,16 @@ def frames(folder: str, status: str = "all", page: int = 1, per: int = 60, q: st
             continue
         if was and st == "deleted" and base != was:
             continue
+        if sized:
+            hit = [p for c, p in bpx
+                   if (not want or c in want)
+                   and (szlt <= 0 or p < szlt)
+                   and (szge <= 0 or p >= szge)]
+            if not hit:
+                continue
         item = {"name": name, "n": frame_no(name), "boxes": n, "status": st,
-                "classes": sorted(cls), "note": notes.get(name, "")}
+                "classes": sorted(cls_), "note": notes.get(name, ""),
+                "maxpx": round(max((p for _c, p in bpx), default=0))}
         if st == "deleted":
             item.update(was=base, deleted_at=dm[name])
         items.append(item)
@@ -962,9 +1020,27 @@ def image(folder: str, name: str, enhance: int = 0, clip: float = 4.0):
     if not enhance:
         return FileResponse(p, media_type="image/jpeg")
     g = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE)
-    cl = cv2.createCLAHE(clipLimit=max(1.0, clip), tileGridSize=(8, 8))
-    ok, buf = cv2.imencode(".jpg", cv2.cvtColor(cl.apply(g), cv2.COLOR_GRAY2BGR),
-                           [cv2.IMWRITE_JPEG_QUALITY, 92])
+    if enhance == 2:
+        # High pass: the frame minus its own blurred self, so only what differs from its LOCAL
+        # surroundings survives. CLAHE and the brightness slider both work on the whole frame,
+        # which is why a faint object lying on a smooth sky gradient stays invisible under them -
+        # the gradient is far larger than the object. Subtracting the background removes the
+        # gradient and leaves the object. Dark-on-sky is the usual case, so the sign is chosen to
+        # make dark objects bright; the gain is set from the frame so hazy and clear skies both
+        # come out readable. Looking only - nothing is written back.
+        f = g.astype(np.float32)
+        hp = cv2.GaussianBlur(f, (0, 0), 7) - f
+        # Scale from the NOISE, not from the strongest edge in the frame. A percentile of the
+        # whole frame is dominated by wires and the skyline, which drives the gain down until
+        # the faint object disappears again - the bug this view exists to fix. A robust sigma
+        # puts sky noise near black and saturates anything several sigma above it.
+        sigma = 1.4826 * float(np.median(np.abs(hp))) + 1e-3
+        v = np.clip(hp * (128.0 / (6.0 * sigma)) + 16.0, 0, 255).astype(np.uint8)
+        out = cv2.cvtColor(v, cv2.COLOR_GRAY2BGR)
+    else:
+        cl = cv2.createCLAHE(clipLimit=max(1.0, clip), tileGridSize=(8, 8))
+        out = cv2.cvtColor(cl.apply(g), cv2.COLOR_GRAY2BGR)
+    ok, buf = cv2.imencode(".jpg", out, [cv2.IMWRITE_JPEG_QUALITY, 92])
     return Response(buf.tobytes(), media_type="image/jpeg")
 
 
@@ -1052,7 +1128,7 @@ def deleted_names(d: Path, req: "DelReq") -> list:
     if not req.all_deleted:
         return list(req.names)
     needle = req.q.strip().lower()
-    base = {name: st for name, _, _, _, st in scan_frames(d)}
+    base = {name: st for name, _, _, _, st, _px in scan_frames(d)}
     return [n for n in dm
             if (not req.was or base.get(n) == req.was)
             and (not needle or needle in n.lower())]

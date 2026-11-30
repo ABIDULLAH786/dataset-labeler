@@ -28,7 +28,7 @@ let img = new Image(), iw = 0, ih = 0;
 let viewport = {x: 0, y: 0, s: 1};
 let boxes = [], sel = -1, cands = [], candHi = -1;
 let draw_ = null, pan = null, grab = null, space = false;
-let enhance = false, dirty = false, busy = false;
+let enhance = 0, dirty = false, busy = false;   // 0 off, 1 CLAHE, 2 high pass
 let gridMode = localStorage.getItem('dl-view') || 'grid';
 let bright = 0;
 let loupeOn = localStorage.getItem('dl-loupe') !== 'off';
@@ -723,17 +723,58 @@ async function selectFolder(name) {
 }
 
 /* ---------------------------------------------------------------- gallery */
+/* Gallery box filters. SIZE_BANDS keeps the UI values and the query in one place so a new
+ * band is one line. Both filters are per BOX and applied together, server side. */
+let fcls = '', fsize = '';
+const SIZE_BANDS = {lt10: {szlt: 10}, lt20: {szlt: 20}, ge20: {szge: 20}, ge35: {szge: 35}};
 function framesUrl(p) {
+  const band = SIZE_BANDS[fsize] || {};
   return `/api/frames?folder=${encodeURIComponent(folder)}&status=${status_}` +
          `&page=${p}&per=${per}&q=${encodeURIComponent(query)}` +
-         (status_ === 'deleted' && wasF ? `&was=${wasF}` : '');
+         (status_ === 'deleted' && wasF ? `&was=${wasF}` : '') +
+         (fcls !== '' ? `&cls=${encodeURIComponent(fcls)}` : '') +
+         (band.szlt ? `&szlt=${band.szlt}` : '') +
+         (band.szge ? `&szge=${band.szge}` : '');
 }
+
+function syncFilterBar() {
+  const on = fcls !== '' || fsize !== '';
+  $('#fclear').hidden = !on;
+  $('#searchclr').hidden = !$('#search').value;
+  $('#fcls').classList.toggle('active', fcls !== '');
+  $('#fsize').classList.toggle('active', fsize !== '');
+}
+
+function fillClassFilter() {
+  const sel = $('#fcls');
+  sel.innerHTML = '<option value="">any class</option>' +
+    classes.map((c, i) => `<option value="${i}">${esc(c.name ?? c)}</option>`).join('');
+  sel.value = fcls;
+}
+
+$('#fcls').onchange  = e => { fcls  = e.target.value; page = 1; syncFilterBar(); loadFrames(); };
+$('#fsize').onchange = e => { fsize = e.target.value; page = 1; syncFilterBar(); loadFrames(); };
+$('#fclear').onclick = () => {
+  fcls = ''; fsize = ''; $('#fcls').value = ''; $('#fsize').value = '';
+  page = 1; syncFilterBar(); loadFrames();
+};
+function clearSearch() {
+  if (!$('#search').value) return;
+  $('#search').value = ''; query = ''; page = 1;
+  syncFilterBar(); $('#search').focus(); loadFrames();
+}
+$('#searchclr').onclick = clearSearch;
+$('#search').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); clearSearch(); } });
+$('#fhelp').onclick  = () => $('#szveil').classList.add('on');
+$('#szclose').onclick = () => $('#szveil').classList.remove('on');
+$('#szveil').onclick = e => { if (e.target.id === 'szveil') e.currentTarget.classList.remove('on'); };
 
 async function loadFrames() {
   const r = await api(framesUrl(page));
   frames = r.items; counts = r.counts; pages = r.pages; page = r.page;
   total = r.total; pagePer = r.per; wasCounts = r.was_counts || {};
   syncUrl(false);
+  fillClassFilter(); syncFilterBar();
   renderTabs(); renderTrashBar(); renderGrid(); renderPager(); renderFramePager(); renderBatch();
   // the next page's pictures are fetched while this one is being looked at, so paging forward
   // lands on images the browser already has
@@ -977,6 +1018,7 @@ function renderBatch() {
 
 $('#search').addEventListener('input', () => {
   query = $('#search').value; page = 1;
+  $('#searchclr').hidden = !query;
   clearTimeout(window._q); window._q = setTimeout(loadFrames, 220);
 });
 $('#per').onchange = () => { per = +$('#per').value; page = 1; loadFrames(); };
@@ -1122,7 +1164,7 @@ async function openFrame(name, skipSave) {
 
 function imgUrl(name) {
   return `/api/image?folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}` +
-         (enhance ? '&enhance=1' : '') + `&t=${Date.now()}`;
+         (enhance ? `&enhance=${enhance}` : '') + `&t=${Date.now()}`;
 }
 
 let stepping = false;
@@ -1712,16 +1754,67 @@ function syncCurRow() {
   if (fresh) fresh.onclick = () => openFrame(cur);
 }
 
+/* Two different questions, and they need different thresholds.
+ *
+ *   1. Is anything there at all?        -> area. An open class like aerial_object only has
+ *                                          to clear this; being small is the whole point of it.
+ *   2. Can you tell WHICH thing it is?  -> the 20 px separability cliff, measured on this
+ *                                          camera: under 20 px on the longest side, drone and
+ *                                          bird classify at 67-69%, a coin flip. A named class
+ *                                          below the cliff is a guess, and it collides with an
+ *                                          identical box carrying the opposite label.
+ *
+ * Crops are taken at native 2592 scale, so box pixels are sensor pixels and the cliff applies
+ * directly. Open-class names are matched rather than indexed, so reordering classes is safe. */
+const AREA_FLOOR = 100, AREA_BAND = 20, MAX_RATIO = 5, CLIFF_PX = 20, NOISE_AREA = 16;
+const OPEN_CLASS = /^(aerial[ _-]?object|object|unknown|unsure|unidentified)$/i;
+function boxVerdict(b) {
+  const w = Math.abs(b[2] - b[0]), h = Math.abs(b[3] - b[1]);
+  const a = w * h, lo = Math.max(w, h);
+  const r = lo / Math.max(Math.min(w, h), 0.1);
+  const named = !OPEN_CLASS.test(nameOf(b[4]) || '');
+  if (r > MAX_RATIO) return {k: 'thin', a, lo, t: `${r.toFixed(1)}:1 — a wire or an edge, not an object. Delete this box; it is not a reason to reject the frame`};
+  if (named && lo < CLIFF_PX) return {k: 'cliff', a, lo,
+    t: `${Math.round(lo)} px on the longest side — under the ${CLIFF_PX} px separability cliff, `
+     + `where drone and bird are only 67% separable on average. This box will be collapsed to `
+     + `aerial_object by default when the dataset is built. Keep "${nameOf(b[4])}" only if the `
+     + `shape genuinely reads — a wing, a tail, a taper. If you are arguing with yourself, it is `
+     + `an aerial_object.`};
+  // An open class has no size floor - being too small to name is the reason it exists. The only
+  // question left is whether anything is physically there, and that is contrast, not size.
+  if (!named) return a < NOISE_AREA
+    ? {k: 'low', a, lo, t: `${Math.round(a)} px² — at this size check it is a real object and not sensor noise before keeping it`}
+    : {k: 'ok',  a, lo, t: `${Math.round(a)} px² — fine for an open class; it only has to be really there`};
+  if (a < AREA_FLOOR - AREA_BAND) return {k: 'low',  a, lo, t: `${Math.round(a)} px² — under the floor, nothing to see. Reject the frame (R)`};
+  if (a < AREA_FLOOR + AREA_BAND) return {k: 'edge', a, lo, t: `${Math.round(a)} px² — borderline. If you had to squint, reject the frame (R)`};
+  return {k: 'ok', a, lo, t: `${Math.round(a)} px² — big enough for a shape`};
+}
+
 function renderBoxes() {
   syncCurRow();
   $('#bcount').textContent = boxes.length || '';
-  $('#boxes').innerHTML = boxes.length ? boxes.map((b, i) =>
-    `<div class="bx${i === sel ? ' sel' : ''}" data-i="${i}" style="--c:${colorOf(b[4])}">
+  // "too small to name" and "not an object" look alike but need opposite actions, so they
+  // are counted and worded separately. A thin box is the labeller's mistake, not a reject.
+  const v    = boxes.map(boxVerdict);
+  const low  = v.filter(x => x.k === 'low').length;
+  const thin = v.filter(x => x.k === 'thin').length;
+  const clf  = v.filter(x => x.k === 'cliff').length;
+  const msg = [];
+  if (clf)  msg.push(`${clf} box${clf > 1 ? 'es are' : ' is'} under ${CLIFF_PX} px — collapsed to aerial_object by default. Keep the name only where the shape reads`);
+  if (low)  msg.push(`${low} box${low > 1 ? 'es' : ''} too small to name — reject the frame (R)`);
+  if (thin) msg.push(`${thin} box${thin > 1 ? 'es are' : ' is'} thinner than 1:5 — that is a wire or an edge, delete the box`);
+  $('#boxwarn').className = msg.length ? 'boxwarn on' : 'boxwarn';
+  $('#boxwarn').innerHTML = msg.map(esc).join('<br>');
+  $('#boxes').innerHTML = boxes.length ? boxes.map((b, i) => {
+    const v = boxVerdict(b);
+    const chip = v.k === 'cliff' ? `${Math.round(v.lo)}px&rarr;obj` : Math.round(v.a);
+    return `<div class="bx${i === sel ? ' sel' : ''}" data-i="${i}" style="--c:${colorOf(b[4])}">
        <i></i>
        <span class="bn">${esc(nameOf(b[4]))}</span>
        <span class="sz">${Math.round(b[2] - b[0])}×${Math.round(b[3] - b[1])}</span>
+       <span class="vd ${v.k}" title="${esc(v.t)}">${chip}</span>
        <button class="x" title="Remove">×</button>
-     </div>`).join('')
+     </div>`; }).join('')
     : '<div class="empty">No boxes. Click the target, or drag to draw one.</div>';
   $('#boxes').querySelectorAll('.bx').forEach(el => {
     const i = +el.dataset.i;
@@ -1889,9 +1982,13 @@ $('#prev').onclick = () => step(-1);
 $('#next').onclick = () => step(1);
 $('#save').onclick = () => save();
 $('#ai').onclick = runAI;
+const ENH_NAME = ['off', 'CLAHE contrast', 'high pass - faint objects on a smooth sky'];
 $('#enh').onclick = () => {
-  enhance = !enhance;
-  $('#enh').classList.toggle('on', enhance);
+  enhance = (enhance + 1) % 3;                   // off -> CLAHE -> high pass -> off
+  $('#enh').classList.toggle('on', !!enhance);
+  $('#enh').classList.toggle('hp', enhance === 2);
+  $('#enh').title = `View: ${ENH_NAME[enhance]} (E) - for looking only`;
+  if (enhance) toast(`View: ${ENH_NAME[enhance]}`);
   const next = new Image();
   next.onload = () => { img = next; render(); };
   next.src = imgUrl(cur);
@@ -2026,7 +2123,7 @@ document.addEventListener('keydown', e => {
   // An open help dialog swallows Esc first, so Esc never both closes a dialog and
   // deselects a box in the same press.
   if (e.key === 'Escape') {
-    const open = ['#guideveil', '#keysveil'].map($).find(v => v.classList.contains('on'));
+    const open = ['#guideveil', '#keysveil', '#szveil'].map($).find(v => v.classList.contains('on'));
     if (open) { e.preventDefault(); open.classList.remove('on'); return; }
   }
   if (document.body.dataset.view !== 'annotate') {

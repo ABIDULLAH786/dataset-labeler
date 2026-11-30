@@ -81,7 +81,23 @@
   <div id="g-main">
     <div id="tabs"></div>
     <div id="g-bar">
-      <input id="search" class="inp" placeholder="Filter by filename…" autocomplete="off">
+      <div class="srchwrap">
+        <input id="search" class="inp" placeholder="Filter by filename…" autocomplete="off">
+        <button id="searchclr" class="clrx" hidden title="Clear the filename filter (Esc)"
+                aria-label="Clear the filename filter">&times;</button>
+      </div>
+      <select id="fcls" class="inp narrow" title="Show only frames holding a box of this class">
+        <option value="">any class</option>
+      </select>
+      <select id="fsize" class="inp" title="Box size filter">
+        <option value="">any size</option>
+        <option value="lt20">under 20 px — below the cliff</option>
+        <option value="ge20">20 px and over</option>
+        <option value="lt10">under 10 px</option>
+        <option value="ge35">35 px and over</option>
+      </select>
+      <button id="fhelp" class="iconbtn" title="How box size is measured"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-info"/></svg></button>
+      <button class="btn" id="fclear" hidden>Clear</button>
       <span class="sp"></span>
       <label class="dim">per page</label>
       <select id="per" class="inp narrow">
@@ -191,6 +207,7 @@
       <div id="classlist"></div>
     </div>
     <h2 class="ph">Boxes <span class="n" id="bcount"></span></h2>
+    <div id="boxwarn" class="boxwarn"></div>
     <div id="boxes"></div>
     <h2 class="ph">Assisted candidates</h2>
     <div id="cands"><div class="empty">Press <b>A</b> to run the detectors.</div></div>
@@ -203,21 +220,36 @@
   <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="gt">
     <h3 id="gt">How to decide</h3>
     <div class="body">
-      <p class="rulebox">Box every object you can see. If you can see something but cannot say
-         what it is, <b>reject the whole frame</b>.</p>
+      <p class="rulebox"><b>If you have to zoom in and squint to decide what it is, press
+         <kbd>R</kbd>.</b> If you can see what it is at normal zoom, box it.</p>
+      <p>That is the whole rule. The model sees this frame at about the size you do — so if you
+         need 8× magnification to call it, there is nothing in those pixels for it to learn.</p>
 
-      <h4 class="gh">By box size</h4>
-      <p>Measured on the <b>longest side</b> of the box, in the image's own pixels.</p>
+      <h4 class="gh">Naming it: the 20 px cliff</h4>
+      <p>Crops are cut at native sensor scale, so box pixels are sensor pixels. Under
+         <b>20 px</b> on the longest side, drone and bird classify at <b>67%</b> on this camera —
+         a coin flip. A <b>drone</b> or <b>bird</b> box below that is a guess, and it contradicts
+         an identical box labelled the other way in the drone footage.</p>
       <div class="sizeguide">
-        <div><span class="sz big">35 px +</span><span>Shape is obvious. Box it and take care over
-             which class you pick.</span></div>
-        <div><span class="sz ok">20 – 35 px</span><span>Outline is usually readable. Box it.</span></div>
-        <div><span class="sz mid">10 – 20 px</span><span>Only the rough shape survives — long and
-             curved, or short and blocky. Box it <i>only</i> if you are sure. If you are not,
-             reject the frame.</span></div>
-        <div><span class="sz no">under 10 px</span><span>No shape left, just a mark. Never guess.
-             Reject the frame.</span></div>
+        <div><span class="sz big">20 px +</span><span>Usually enough for a shape. Name it —
+             <b>drone</b> or <b>bird</b> — if it reads.</span></div>
+        <div><span class="sz mid">under 20 px</span><span>Usually not, so <b>aerial_object</b> is
+             the default. But size is a prior, not a test: a 13 px wing can read while a 16 px bar
+             does not. If the shape genuinely reads, name it anyway — the build collapses what you
+             name here to <b>aerial_object</b> unless you turn that off, and you can always go that
+             way, never back.</span></div>
+        <div><span class="sz off">thin 1:5+</span><span>Five times longer than wide: a wire, an
+             edge or an artefact, not an object. Delete the box; it is not a reason to reject the
+             frame.</span></div>
       </div>
+      <p>You never work this out yourself. <b>The Boxes panel flags every drone or bird box under
+         the cliff</b> so you can confirm it on purpose rather than by accident.</p>
+
+      <h4 class="gh">aerial_object has no size floor</h4>
+      <p>Being too small to name is the whole reason the class exists, so a 6&times;6 box is fine.
+         The only test is whether something is <i>really there</i> — a solid dark mark against
+         clean sky, not a faint shimmer. The panel flags one only when it is small enough to be
+         sensor noise.</p>
 
       <h4 class="gh">Three ways to finish a frame</h4>
       <div class="keys">
@@ -237,6 +269,30 @@
          recovered. So box what you can see.</p>
     </div>
     <div class="acts"><button class="btn pri" id="guideclose">Got it</button></div>
+  </div>
+</div>
+
+<div id="szveil">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="szt">
+    <h3 id="szt">How box size is measured</h3>
+    <div class="body">
+      <p class="rulebox">Size is the box's <b>longest side, in image pixels</b> —
+         <b>max(width, height)</b>.</p>
+      <p>Labels are stored normalised 0-1, so they are turned back into pixels against this
+         folder's frame size. These crops are cut at native sensor scale, so a box pixel is a
+         sensor pixel.</p>
+      <p>The class and size filters work <b>on boxes, not frames</b>, and apply together. Asking
+         for <b>bird</b> and <b>under 20 px</b> finds frames that hold a bird box under 20 px —
+         not every frame that has a bird somewhere and something small somewhere else.</p>
+      <h4 class="gh">Why 20 px</h4>
+      <p>Measured on this camera: below 20 px on the longest side, drone and bird classify at
+         <b>67%</b> — a coin flip. At 20-30 px it is 87%, and at 30-60 px it is 94%. So 20 px is
+         where naming an object stops being reliable and <b>aerial_object</b> becomes the honest
+         label.</p>
+      <p class="dimnote">Use <b>bird or drone + under 20 px</b> to find named boxes that should
+         probably be aerial_object. That is the list to work through before a training run.</p>
+    </div>
+    <div class="acts"><button class="btn pri" id="szclose">Got it</button></div>
   </div>
 </div>
 

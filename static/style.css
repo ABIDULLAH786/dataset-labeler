@@ -471,6 +471,7 @@ h4.gh{margin:16px 0 7px;font-size:12px;font-weight:700;letter-spacing:.07em;
 .sizeguide .sz.ok {color:#2f6b3c;background:#f1faf4;border-color:#bfe0c9}
 .sizeguide .sz.mid{color:#8a6410;background:#fdf6e6;border-color:#ebd7a4}
 .sizeguide .sz.no {color:#8c2f25;background:#fdf1f0;border-color:#f3cdc8}
+.sizeguide .sz.off{color:var(--dim);background:var(--panel2);border-color:var(--line2);text-decoration:line-through}
 .sizeguide i{font-style:italic}
 #guideveil .keys{grid-template-columns:1fr}
 #guideveil .keys span b{font-family:inherit;font-size:inherit;font-weight:700}
@@ -608,3 +609,44 @@ kbd{font-family:var(--mono);font-size:11px;background:var(--panel2);border:1px s
 #peeknote.on{display:block}
 #peeknote kbd{font-family:var(--mono);font-size:11px;background:rgba(255,255,255,.18);border-radius:3px;
   padding:0 5px;margin-left:2px}
+
+/* ---------------------------------------------- box size verdict
+ * The floor lives here, not in the labeller's memory: every box shows its area and whether
+ * that is enough for a shape to exist. Advisory only - nothing is blocked. */
+.bx .vd{font-family:var(--mono);font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:4px;
+  border:1px solid transparent;margin-left:2px}
+.bx .vd.ok  {color:#1f6b45;background:#eefaf3;border-color:#a8dcc0}
+.bx .vd.edge{color:#8a6410;background:#fdf6e6;border-color:#ebd7a4}
+.bx .vd.low {color:#8c2f25;background:#fdf1f0;border-color:#f3cdc8}
+/* thin is not a small object, it is not an object - neutral, never alarm red */
+.bx .vd.thin{color:var(--dim);background:var(--panel2);border-color:var(--line2);text-decoration:line-through}
+.boxwarn{display:none}
+.boxwarn.on{display:block;margin:0 0 8px;padding:7px 10px;border-radius:var(--r);
+  background:#fdf6e6;border:1px solid #ebd7a4;color:#8a6410;font-size:11.5px;line-height:1.45}
+/* a named class under the separability cliff: not "too small to see", but "too small to NAME" */
+.bx .vd.cliff{color:#6b3fa0;background:#f4eefb;border-color:#d7c3ee}
+.boxwarn.on{border-color:#d7c3ee;background:#f7f2fd;color:#5a3590}
+/* high-pass view is a bigger departure from the real picture than CLAHE, so it says so louder */
+#enh.hp{background:#f4eefb;border-color:#d7c3ee;color:#6b3fa0}
+
+/* gallery box filters */
+#g-bar .inp.active{border-color:var(--accent);background:#fffbe9;font-weight:650}
+#g-bar #fsize{max-width:210px}
+.iconbtn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;
+  border:1px solid var(--line2);background:var(--panel);border-radius:var(--r);cursor:pointer;
+  color:var(--dim);padding:0}
+.iconbtn:hover{color:var(--fg);border-color:var(--line)}
+#szveil{position:fixed;inset:0;background:rgba(27,34,48,.4);backdrop-filter:blur(2px);z-index:56;
+  display:none;align-items:center;justify-content:center;padding:20px}
+#szveil.on{display:flex}
+
+/* clear-x inside the filename filter; the button is only there when there is something to clear */
+.srchwrap{position:relative;display:inline-flex;align-items:center}
+.srchwrap .inp{padding-right:28px}
+.clrx{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:20px;height:20px;
+  display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;
+  background:transparent;color:var(--dim);font-size:17px;line-height:1;cursor:pointer;padding:0}
+.clrx:hover{background:var(--panel2);color:var(--fg)}
+.clrx[hidden]{display:none}
+/* [hidden] has to beat the button's own display rule */
+.btn[hidden],.iconbtn[hidden]{display:none}
