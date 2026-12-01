@@ -1792,6 +1792,7 @@ function boxVerdict(b) {
 
 function renderBoxes() {
   syncCurRow();
+  if (cands.length) renderCands();               // a box added, moved or deleted changes which are taken
   $('#bcount').textContent = boxes.length || '';
   // "too small to name" and "not an object" look alike but need opposite actions, so they
   // are counted and worded separately. A thin box is the labeller's mistake, not a reject.
@@ -1827,19 +1828,53 @@ function renderBoxes() {
   });
 }
 
+/* A candidate that a box already covers - because it was accepted, or because the same box was
+ * drawn by hand - is shown but cannot be accepted again: that would only stack a duplicate box
+ * on the target. "Covers" is overlap (IoU) of 0.9 or more, or edges within a couple of pixels. */
+const TAKEN_IOU = 0.9;
+function iouBox(a, b) {
+  const ix = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0]));
+  const iy = Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+  const inter = ix * iy;
+  const u = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter;
+  return u > 0 ? inter / u : 0;
+}
+// Overlap alone is unfair to small boxes: one pixel off on a 30x20 box is already 85%. So a box
+// also counts as the same one when every edge is within 2 px (or 10% of its short side).
+function sameEdges(a, b) {
+  const tol = Math.max(2, 0.1 * Math.min(a[2] - a[0], a[3] - a[1]));
+  return [0, 1, 2, 3].every(k => Math.abs(a[k] - b[k]) <= tol);
+}
+function takenBy(c) {                            // {j, iou} of the box covering it, or null
+  let best = null;
+  boxes.forEach((b, j) => {
+    const v = iouBox(c.box, b);
+    if ((v >= TAKEN_IOU || sameEdges(c.box, b)) && (!best || v > best.iou)) best = {j, iou: v};
+  });
+  return best;
+}
+
 function renderCands() {
-  $('#cands').innerHTML = cands.length ? cands.map((c, i) =>
-    `<div class="cd${i === candHi ? ' hi' : ''}" data-i="${i}">
+  $('#cands').innerHTML = cands.length ? cands.map((c, i) => {
+    const t = takenBy(c);
+    const tip = t ? `Already boxed — box ${t.j + 1} (${nameOf(boxes[t.j][4])}, ${
+      Math.round(boxes[t.j][2] - boxes[t.j][0])}×${Math.round(boxes[t.j][3] - boxes[t.j][1])}) covers it, ${
+      Math.round(t.iou * 100)}% overlap. Delete that box to accept this one instead.`
+      : 'Click to accept as a box';
+    return `<div class="cd${i === candHi ? ' hi' : ''}${t ? ' taken' : ''}" data-i="${i}"
+                 title="${esc(tip)}"${t ? ' aria-disabled="true"' : ''}>
        <span class="tag ${c.src}">${c.src}</span>
        ${c.label ? `<b class="cl">${esc(c.label)}</b>` : ''}
        <span>${Math.round(c.box[2] - c.box[0])}×${Math.round(c.box[3] - c.box[1])}</span>
+       ${t ? '<span class="tk">✓ boxed</span>' : ''}
        <span class="at">${c.score}</span>
-     </div>`).join('')
+     </div>`; }).join('')
     : '<div class="empty">Nothing proposed on this frame.</div>';
   $('#cands').querySelectorAll('.cd').forEach(el => {
     const i = +el.dataset.i;
     el.onmouseenter = () => { candHi = i; render(); };
     el.onclick = () => {
+      if (takenBy(cands[i])) return;             // already a box there: nothing to add
       const c = cands[i], b = c.box;
       // a model's class goes to the class of the same name, if this dataset has one;
       // otherwise (and for motion/contrast finds) to the class you are drawing in
