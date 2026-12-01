@@ -495,11 +495,12 @@ def label_counts(d: Path, stem: str, wh=(0, 0)):
         n += 1
         try:
             c = int(float(t[0]))
-            lo = max(float(t[3]) * W, float(t[4]) * H) if W else 0.0
+            bw, bh = (float(t[3]) * W, float(t[4]) * H) if W else (0.0, 0.0)
+            lo = max(bw, bh)
         except ValueError:
             continue
         cls[c] = cls.get(c, 0) + 1
-        px.append((c, round(lo, 1)))
+        px.append((c, round(lo, 1), round(bw, 1), round(bh, 1)))   # class, longest side, w, h
     return True, n, cls, px
 
 
@@ -891,7 +892,8 @@ def set_classes(req: ClassReq):
 
 @app.get("/api/frames")
 def frames(folder: str, status: str = "all", page: int = 1, per: int = 60, q: str = "",
-           was: str = "", cls: str = "", szlt: float = 0, szge: float = 0):
+           was: str = "", cls: str = "", szlt: float = 0, szge: float = 0,
+           wlt: float = 0, hlt: float = 0, wge: float = 0, hge: float = 0):
     """
     One page of a tab. The Deleted tab is ordered most recently deleted first, and `was`
     narrows it to frames that were in a given state before they were deleted.
@@ -917,9 +919,26 @@ def frames(folder: str, status: str = "all", page: int = 1, per: int = 60, q: st
     was_counts = {"unassigned": 0, "annotated": 0, "null": 0, "rejected": 0}
     needle = q.strip().lower()
     want = {int(x) for x in cls.split(",") if x.strip().lstrip("-").isdigit()}
-    sized = bool(want) or szlt > 0 or szge > 0
+    # wlt/hlt and wge/hge are the custom W x H filter: "under 30 x 20" keeps boxes narrower than
+    # 30 AND shorter than 20; "at least 30 x 20" keeps boxes at least 30 wide AND 20 tall. A
+    # side left at 0 is not constrained.
+    sized = bool(want) or any(v > 0 for v in (szlt, szge, wlt, hlt, wge, hge))
+    # Tab counts follow the box filters: with "aerial_object, under 20 px" on, All says how many
+    # frames match, not how many exist - otherwise a filter that worked looked like it did
+    # nothing. `unfiltered` keeps the plain counts, for "289 of 652".
+    unfiltered = dict(counts)
     for name, _has, n, cls_, base, bpx in scan_frames(d):
         st = "deleted" if name in dm else base
+        unfiltered[st] += 1
+        unfiltered["all"] += 1
+        if sized:
+            hit = [p for c, p, bw, bh in bpx
+                   if (not want or c in want)
+                   and (szlt <= 0 or p < szlt) and (szge <= 0 or p >= szge)
+                   and (wlt <= 0 or bw < wlt) and (hlt <= 0 or bh < hlt)
+                   and (wge <= 0 or bw >= wge) and (hge <= 0 or bh >= hge)]
+            if not hit:
+                continue
         counts[st] += 1
         counts["all"] += 1
         if st == "deleted":
@@ -930,16 +949,9 @@ def frames(folder: str, status: str = "all", page: int = 1, per: int = 60, q: st
             continue
         if was and st == "deleted" and base != was:
             continue
-        if sized:
-            hit = [p for c, p in bpx
-                   if (not want or c in want)
-                   and (szlt <= 0 or p < szlt)
-                   and (szge <= 0 or p >= szge)]
-            if not hit:
-                continue
         item = {"name": name, "n": frame_no(name), "boxes": n, "status": st,
                 "classes": sorted(cls_), "note": notes.get(name, ""),
-                "maxpx": round(max((p for _c, p in bpx), default=0))}
+                "maxpx": round(max((b[1] for b in bpx), default=0))}
         if st == "deleted":
             item.update(was=base, deleted_at=dm[name])
         items.append(item)
@@ -949,7 +961,7 @@ def frames(folder: str, status: str = "all", page: int = 1, per: int = 60, q: st
     pages = max(1, (len(items) + per - 1) // per)
     page = max(1, min(page, pages))
     return {"total": len(items), "page": page, "pages": pages, "per": per,
-            "counts": counts, "was_counts": was_counts,
+            "counts": counts, "unfiltered": unfiltered, "filtered": sized, "was_counts": was_counts,
             "items": items[(page - 1) * per: page * per]}
 
 

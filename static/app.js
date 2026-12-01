@@ -725,7 +725,8 @@ async function selectFolder(name) {
 /* ---------------------------------------------------------------- gallery */
 /* Gallery box filters. SIZE_BANDS keeps the UI values and the query in one place so a new
  * band is one line. Both filters are per BOX and applied together, server side. */
-let fcls = '', fsize = '';
+let fcls = '', fsize = '', unfiltered = {};
+let fcop = 'lt', fw = '', fh = '';               // custom W x H: under / at least, empty = any
 const SIZE_BANDS = {lt10: {szlt: 10}, lt20: {szlt: 20}, ge20: {szge: 20}, ge35: {szge: 35}};
 function framesUrl(p) {
   const band = SIZE_BANDS[fsize] || {};
@@ -734,15 +735,43 @@ function framesUrl(p) {
          (status_ === 'deleted' && wasF ? `&was=${wasF}` : '') +
          (fcls !== '' ? `&cls=${encodeURIComponent(fcls)}` : '') +
          (band.szlt ? `&szlt=${band.szlt}` : '') +
-         (band.szge ? `&szge=${band.szge}` : '');
+         (band.szge ? `&szge=${band.szge}` : '') + customQuery();
 }
 
+// Custom W x H: both sides must pass, an empty side is not checked.
+const num = v => (+v > 0 ? Math.round(+v) : 0);
+function customQuery() {
+  if (fsize !== 'custom') return '';
+  const w = num(fw), h = num(fh), p = fcop === 'lt' ? 'lt' : 'ge';
+  return (w ? `&w${p}=${w}` : '') + (h ? `&h${p}=${h}` : '');
+}
+const sizeOn = () => fsize !== '' && (fsize !== 'custom' || !!(num(fw) || num(fh)));
+function customWords() {
+  const w = num(fw), h = num(fh), op = fcop === 'lt' ? 'under' : 'at least';
+  if (w && h) return `${op} ${w} × ${h} px`;
+  if (w) return `width ${op} ${w} px`;
+  if (h) return `height ${op} ${h} px`;
+  return '';
+}
+
+// What a filter did, in words: "289 of 652 frames · aerial_object · under 20 px".
+const SIZE_WORDS = {lt10: 'under 10 px', lt20: 'under 20 px', ge20: '20 px and over', ge35: '35 px and over'};
 function syncFilterBar() {
-  const on = fcls !== '' || fsize !== '';
-  $('#fclear').hidden = !on;
+  const on = fcls !== '' || sizeOn();
+  $('#fclear').hidden = !(on || fsize !== '');
+  $('#fcustom').hidden = fsize !== 'custom';
+  const res = $('#fresult');
+  res.hidden = !on;
+  if (on) {
+    const what = [fcls !== '' ? nameOf(+fcls) : '',
+                  fsize === 'custom' ? customWords() : SIZE_WORDS[fsize] || ''].filter(Boolean).join(' · ');
+    const of = unfiltered[status_] ?? unfiltered.all ?? 0;
+    res.textContent = total ? `${total} of ${of} frames · ${what}` : `No frames match · ${what}`;
+    res.classList.toggle('none', !total);
+  }
   $('#searchclr').hidden = !$('#search').value;
   $('#fcls').classList.toggle('active', fcls !== '');
-  $('#fsize').classList.toggle('active', fsize !== '');
+  $('#fsize').classList.toggle('active', sizeOn());
 }
 
 function fillClassFilter() {
@@ -753,9 +782,26 @@ function fillClassFilter() {
 }
 
 $('#fcls').onchange  = e => { fcls  = e.target.value; page = 1; syncFilterBar(); loadFrames(); };
-$('#fsize').onchange = e => { fsize = e.target.value; page = 1; syncFilterBar(); loadFrames(); };
+$('#fsize').onchange = e => {
+  fsize = e.target.value; page = 1; syncFilterBar(); loadFrames();
+  if (fsize === 'custom') $('#fw').focus();      // straight to typing the width
+};
+// custom W x H: reload a moment after typing stops, or at once on Enter / leaving the field
+let fcustTimer = 0;
+function customChanged(now) {
+  fcop = $('#fcop').value; fw = $('#fw').value; fh = $('#fh').value;
+  clearTimeout(fcustTimer);
+  const go = () => { page = 1; syncFilterBar(); loadFrames(); };
+  if (now) go(); else fcustTimer = setTimeout(go, 400);
+}
+$('#fcop').onchange = () => customChanged(true);
+for (const id of ['#fw', '#fh']) {
+  $(id).addEventListener('input', () => customChanged(false));
+  $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); customChanged(true); } });
+}
 $('#fclear').onclick = () => {
   fcls = ''; fsize = ''; $('#fcls').value = ''; $('#fsize').value = '';
+  fcop = 'lt'; fw = ''; fh = ''; $('#fcop').value = 'lt'; $('#fw').value = ''; $('#fh').value = '';
   page = 1; syncFilterBar(); loadFrames();
 };
 function clearSearch() {
@@ -772,6 +818,7 @@ $('#szveil').onclick = e => { if (e.target.id === 'szveil') e.currentTarget.clas
 async function loadFrames() {
   const r = await api(framesUrl(page));
   frames = r.items; counts = r.counts; pages = r.pages; page = r.page;
+  unfiltered = r.unfiltered || r.counts;
   total = r.total; pagePer = r.per; wasCounts = r.was_counts || {};
   syncUrl(false);
   fillClassFilter(); syncFilterBar();
@@ -874,6 +921,7 @@ function renderGrid() {
   if (!frames.length) {
     $('#grid').innerHTML = `<div class="empty big">${status_ === 'deleted'
       ? 'Nothing deleted. Press <b>Del</b> on a frame while annotating to send it here.'
+      : fcls !== '' || sizeOn() ? 'No frames in this tab have a box matching these filters.'
       : 'Nothing in this tab.'}</div>`;
     return;
   }

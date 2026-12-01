@@ -95,8 +95,17 @@
         <option value="ge20">20 px and over</option>
         <option value="lt10">under 10 px</option>
         <option value="ge35">35 px and over</option>
+        <option value="custom">custom W × H…</option>
       </select>
+      <span id="fcustom" class="fcustom" hidden title="Box width and height in image pixels. Leave one empty to filter on the other only.">
+        <select id="fcop" class="inp" aria-label="Compare"><option value="lt">under</option><option value="ge">at least</option></select>
+        <input id="fw" class="inp" type="number" min="1" step="1" placeholder="W" aria-label="Box width in px">
+        <span class="x">×</span>
+        <input id="fh" class="inp" type="number" min="1" step="1" placeholder="H" aria-label="Box height in px">
+        <span class="px">px</span>
+      </span>
       <button id="fhelp" class="iconbtn" title="How box size is measured"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-info"/></svg></button>
+      <span id="fresult" class="fresult" hidden aria-live="polite"></span>
       <button class="btn" id="fclear" hidden>Clear</button>
       <span class="sp"></span>
       <label class="dim">per page</label>
@@ -281,6 +290,10 @@
       <p>Labels are stored normalised 0-1, so they are turned back into pixels against this
          folder's frame size. These crops are cut at native sensor scale, so a box pixel is a
          sensor pixel.</p>
+      <p><b>Custom W × H</b> checks width and height separately instead: <b>under 30 × 20</b>
+         keeps boxes narrower than 30 px <i>and</i> shorter than 20 px; <b>at least 30 × 20</b>
+         keeps boxes at least that wide <i>and</i> tall. Leave W or H empty to check only the
+         other side.</p>
       <p>The class and size filters work <b>on boxes, not frames</b>, and apply together. Asking
          for <b>bird</b> and <b>under 20 px</b> finds frames that hold a bird box under 20 px —
          not every frame that has a bird somewhere and something small somewhere else.</p>
