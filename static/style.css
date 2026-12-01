@@ -437,7 +437,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 .cd.taken{cursor:not-allowed;opacity:.55}
 .cd.taken:hover{background:none}
 .cd.taken.hi{background:var(--panel2)}
-.cd .tk{font-family:inherit;font-size:10.5px;font-weight:600;color:var(--good)}
+.cd .tk{font-family:inherit;font-size:10.5px;font-weight:600;color:var(--good);white-space:nowrap}
+/* same target, different fit: clicking moves that box to this one */
+.cd .rp{font-family:inherit;font-size:10.5px;font-weight:650;color:#3c5a8a;background:#eef2f8;
+  border-radius:3px;padding:1px 6px;white-space:nowrap}
 
 /* ---------------------------------------------------------------- toast */
 #toasts{position:fixed;right:20px;bottom:20px;z-index:60;display:flex;flex-direction:column;
