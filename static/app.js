@@ -2228,14 +2228,16 @@ document.addEventListener('keydown', e => {
     if (i < classes.length) setActiveClass(i, 'key');
     return;
   }
-  if (k === '0') { fitView(); render(); syncZoom(); return; }
+  // 0 marks the frame null, like N - fit to window is F
   if (k === '1') { zoomTo(1); return; }
   if (k === '?') { $('#keysveil').classList.toggle('on'); return; }
   if (k === 'g' || k === 'G') { $('#guideveil').classList.toggle('on'); return; }
   if (k === 's' || k === 'S') { save(); return; }
-  if (k === 'n' || k === 'N') { $('#blank').click(); return; }
+  if (k === 'n' || k === 'N' || k === '0') { $('#blank').click(); return; }
   if (k === 'r' || k === 'R') { $('#reject').click(); return; }
-  if (k === 'a' || k === 'A') { runAI(); return; }
+  // AI assist: A, or the key above Enter. That key is a backslash on US keyboards and "#" on UK ones,
+  // so the physical key (code) counts as well as the character.
+  if (k === 'a' || k === 'A' || k === '\\' || e.code === 'Backslash') { e.preventDefault(); runAI(); return; }
   if (k === 'e' || k === 'E') { $('#enh').click(); return; }
   if (k === 'l' || k === 'L') { setLoupe(!loupeOn); return; }
   if (k === '[' || k === ']') {                  // magnifier weaker / stronger

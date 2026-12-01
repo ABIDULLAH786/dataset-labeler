@@ -162,8 +162,8 @@
       <span id="pos"></span>
       <span id="title">—</span>
       <span class="sp"></span>
-      <span class="aigroup"><button class="btn" id="ai" title="Run the detectors (A)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ai"/></svg>AI assist</button><span class="aipick"><button id="aisrc" class="btn" type="button" aria-haspopup="listbox" aria-expanded="false"><span class="aisl"></span><svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div id="aisrc-pop" class="cppop aipop" role="listbox" aria-label="What AI assist runs" tabindex="-1" hidden></div></span></span>
-      <button class="btn" id="blank" title="Mark null - nothing in this frame (N)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ban"/></svg>Mark null</button>
+      <span class="aigroup"><button class="btn" id="ai" title="Run the detectors (A or \)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ai"/></svg>AI assist</button><span class="aipick"><button id="aisrc" class="btn" type="button" aria-haspopup="listbox" aria-expanded="false"><span class="aisl"></span><svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div id="aisrc-pop" class="cppop aipop" role="listbox" aria-label="What AI assist runs" tabindex="-1" hidden></div></span></span>
+      <button class="btn" id="blank" title="Mark null - nothing in this frame (N or 0)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ban"/></svg>Mark null</button>
       <button class="btn" id="reject" title="Reject this frame (R)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg><span>Reject</span></button>
       <button class="btn pri" id="save" title="Save (S) - also saves on navigate"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Save</button>
       <button class="btn danger" id="del" title="Move this frame to the Deleted tab (Del) - it can be restored from there"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-trash"/></svg><span>Delete</span></button>
@@ -181,7 +181,7 @@
         <button id="z-out" title="Zoom out"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-minus"/></svg></button>
         <span id="zoomval" title="Click for 100%">100%</span>
         <button id="z-in" title="Zoom in"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg></button>
-        <button id="z-fit" title="Fit to window (0)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fit"/></svg></button>
+        <button id="z-fit" title="Fit to window (F)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fit"/></svg></button>
         <span class="vsep"></span>
         <button id="undo" title="Undo (Ctrl+Z)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-undo"/></svg></button>
         <button id="redo" title="Redo (Ctrl+Shift+Z)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-redo"/></svg></button>
@@ -306,12 +306,12 @@
         <div><kbd>↑</kbd><kbd>↓</kbd><span>cycle class</span></div>
         <div><kbd>2</kbd>…<kbd>9</kbd><span>pick class directly</span></div>
         <div><kbd>S</kbd><span>save</span></div>
-        <div><kbd>N</kbd><span>mark null</span></div>
+        <div><kbd>N</kbd><kbd>0</kbd><span>mark null</span></div>
         <div><kbd>R</kbd><span>reject</span></div>
         <div><kbd>G</kbd><span>how to decide: what to box, what to reject</span></div>
-        <div><kbd>A</kbd><span>assisted candidates</span></div>
+        <div><kbd>A</kbd><kbd>\</kbd><span>AI assist: run the detectors</span></div>
         <div><kbd>E</kbd><span>contrast enhance</span></div>
-        <div><kbd>0</kbd><span>fit to window</span></div>
+        <div><kbd>F</kbd><span>fit to window</span></div>
         <div><kbd>1</kbd><span>zoom to 100%</span></div>
         <div><kbd>Ctrl</kbd><kbd>Z</kbd><span>undo</span></div>
         <div><kbd>Ctrl</kbd><kbd>⇧</kbd><kbd>Z</kbd><span>redo</span></div>
