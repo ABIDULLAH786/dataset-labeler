@@ -311,6 +311,11 @@ boxes drawn on each thumbnail. A wall of bare thumbnails tells you an image is a
 whether the box is in the right place, which is the thing worth seeing at a glance. Boxes too
 small to show on a card are drawn as a reticle instead.
 
+Frames are always listed **by file name**, the way a file manager sorts them: case-insensitive,
+with numbers compared as numbers (`clip_9` before `clip_10`), so each clip's frames stay together
+and in order. There is no other ordering and no setting for it, so a folder opens in the same order
+every time. (The Deleted tab is the one exception: most recently deleted first.)
+
 Tabs filter by state, and each frame is in exactly one:
 
 | Tab | Meaning |

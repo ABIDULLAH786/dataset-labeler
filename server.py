@@ -177,10 +177,24 @@ def split_twin(d: Path):
     return None
 
 
+def name_key(name: str):
+    """
+    Order by file name, as a file manager does: case-insensitive, and runs of digits compared as
+    numbers, so "clip_9" comes before "clip_10" and each clip's frames stay together in order.
+
+    Frames used to be sorted by their trailing number first. In a folder holding several clips
+    that interleaved them - every clip's _00001, then every clip's _00002 - which looked like a
+    shuffle, and it also gave AI assist's motion step a neighbour from a different clip.
+    """
+    return [(0, int(t), "") if t.isdigit() else (1, 0, t.lower())
+            for t in re.split(r"(\d+)", name) if t], name
+
+
 def images_of(d: Path):
+    """The folder's frames, always in name order: the one ordering the labeller uses."""
     return sorted((p for p in image_dir(d).iterdir()
                    if p.is_file() and p.suffix.lower() in IMG_EXT),
-                  key=lambda q: (frame_no(q.name), q.name))
+                  key=lambda q: name_key(q.name))
 
 
 # Scanning a folder means stat-ing every image and reading every label file. On 2,000 frames
