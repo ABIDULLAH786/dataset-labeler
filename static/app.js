@@ -595,15 +595,15 @@ $('#clssave').onclick = async () => {
 };
 
 /* ---------------------------------------------------------------- folders */
-/* The folder pane is a tree, at most three levels deep:
+/* The folder pane is a tree with three levels of sections:
  *
- *     dataset  ▸  train  ▸  bird
+ *     dataset  ▸  train  ▸  yt-frames  ▸  f1_folding_quad/1
  *
- * The first two levels are sections that open and close; the third is the folder itself. A path
- * that goes deeper is named in full at the third level ("c/d"), so the pane never indents past
+ * The first three levels open and close; under the third, every image folder is listed flat,
+ * named by the rest of its path ("f1_folding_quad/1"), so the pane never indents past
  * readability. "images" is dropped from names - it is where frames sit, not a level of meaning.
  * Every section can be opened and closed on its own; that choice is remembered per browser. */
-const MAX_DEPTH = 3;
+const MAX_DEPTH = 4;                             // 3 levels of sections + the folder row
 const openGroups = (() => {                      // {section key: true|false}, only what was toggled
   try { return JSON.parse(localStorage.getItem('dl-groups') || '{}'); } catch { return {}; }
 })();
