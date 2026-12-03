@@ -2618,6 +2618,7 @@ document.addEventListener('keydown', e => {
     const open = ['#guideveil', '#keysveil', '#szveil'].map($).find(v => v.classList.contains('on'));
     if (open) { e.preventDefault(); open.classList.remove('on'); return; }
   }
+  if (document.body.dataset.view === 'measure') return;        // measure.js has its own keys
   if (document.body.dataset.view !== 'annotate') {
     if (e.key === 'Escape') setView('gallery');
     return;
