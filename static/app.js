@@ -1200,14 +1200,19 @@ async function openFrame(name, skipSave) {
   boxes = d.boxes.map(b => [b.x0, b.y0, b.x1, b.y1, b.cls]);
   sel = -1; cands = []; candHi = -1; dirty = false;
   past = []; future = []; syncUndo();
-  $('#title').textContent = `${name}  ${iw}×${ih}`;
+  // the name reads first, the size after it in a quieter tone; the full name is on hover
+  $('#title').innerHTML = `<span class="tn">${esc(name)}</span><span class="td">${iw}×${ih}</span>`;
+  $('#title').title = `${name}  ${iw}×${ih}`;
   showRejected(!!d.rejected);
   showDeleted(!!d.deleted);
   const i = frames.findIndex(f => f.name === name);
-  // position on this page, then in the whole list: "1 / 60 · 61 / 2000"
-  $('#pos').textContent = i >= 0
-    ? `${i + 1} / ${frames.length} · ${(page - 1) * pagePer + i + 1} / ${total}` : '';
-  $('#pos').title = i >= 0 ? `Page ${page} of ${pages}` : '';
+  // where you are: this frame's place in the folder, large; its place on this page, small; and a
+  // thin line under the name showing how far through the folder that is
+  const overall = (page - 1) * pagePer + i + 1;
+  $('#pos').innerHTML = i >= 0
+    ? `<b>${overall}</b><span class="of">/ ${total}</span><span class="pg">${i + 1}/${frames.length} on page ${page}</span>` : '';
+  $('#pos').title = i >= 0 ? `Frame ${overall} of ${total} in this list · ${i + 1} of ${frames.length} on page ${page} of ${pages}` : '';
+  $('#progbar').style.width = i >= 0 && total ? `${(overall / total) * 100}%` : '0';
   $('#cands').innerHTML = '<div class="empty">Press <b>A</b> to run the detectors.</div>';
   renderBoxes();
   img = new Image();
@@ -1322,10 +1327,13 @@ function setPeek(on) {
   if (lp.style.display === 'block' && hover) loupe(hover.x, hover.y);
 }
 
+// Behind the picture: light grey, not dark. Frames often carry black letterbox bars of their own,
+// and on a dark surround the edge of the image disappears into them. Kept in step with --canvas.
+const CANVAS_BG = '#eceff3';
 function render() {
   const [W, H] = stageSize();
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-  ctx.fillStyle = '#eceff3'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = CANVAS_BG; ctx.fillRect(0, 0, W, H);
   if (!img.complete || !iw) return;
   ctx.imageSmoothingEnabled = viewport.s < 2;
   if (bright) ctx.filter = `brightness(${100 + bright}%)`;
@@ -2277,11 +2285,18 @@ $('#enh').onclick = () => {
 $('#blank').onclick = async () => {
   remember(); boxes = []; sel = -1; dirty = true; renderBoxes(); render(); await save();
 };
+// Icon-only toolbar buttons: the label lives in data-tip (shown on hover and focus) and in
+// aria-label (read by screen readers); both change together.
+function setTip(sel, text) {
+  const el = $(sel);
+  el.dataset.tip = text;
+  el.setAttribute('aria-label', text.split(' · ')[0]);
+}
 // The button says what the frame IS once rejected, not only by its colour.
 function showRejected(on) {
   $('#reject').classList.toggle('on', on);
   $('#reject span').textContent = on ? 'Rejected' : 'Reject';
-  $('#reject').title = on ? 'This frame is rejected - click to un-reject (R)' : 'Reject this frame (R)';
+  setTip('#reject', on ? 'Rejected · click to un-reject · R' : 'Reject this frame · R');
 }
 $('#reject').onclick = async () => {
   const on = $('#reject').classList.contains('on');
@@ -2300,8 +2315,8 @@ $('#reject').onclick = async () => {
 function showDeleted(on) {
   $('#del').classList.toggle('restore', on);
   $('#del span').textContent = on ? 'Restore' : 'Delete';
-  $('#del').title = on ? 'This frame is deleted - click to restore it'
-                       : 'Move this frame to the Deleted tab (Del) - it can be restored from there';
+  $('#del use').setAttribute('href', on ? '#i-restore' : '#i-trash');
+  setTip('#del', on ? 'Deleted · click to restore this frame' : 'Move to Deleted · Del (can be restored)');
 }
 
 /* Delete (or restore) the open frame and carry on. No dialog: deleting only moves the frame to

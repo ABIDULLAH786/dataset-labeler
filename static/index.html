@@ -30,6 +30,7 @@
 <g id="i-check"><path d="M20 6L9 17l-5-5"/></g>
 <g id="i-ban"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></g>
 <g id="i-x"><path d="M18 6L6 18M6 6l12 12"/></g>
+<g id="i-restore"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></g>
 <g id="i-trash"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></g>
 <g id="i-ai"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></g>
 <g id="i-folder"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></g>
@@ -166,17 +167,15 @@
 
   <div id="mid">
     <div id="bar">
-      <button class="btn" id="back"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg>Gallery</button>
-      <button class="btn" id="prev" title="Previous (left arrow)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-prev"/></svg>Prev</button>
-      <button class="btn" id="next" title="Next (right arrow)">Next<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-next"/></svg></button>
-      <span id="pos"></span>
-      <span id="title">—</span>
-      <span class="sp"></span>
-      <span class="aigroup"><button class="btn" id="ai" title="Run the detectors (A or \)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ai"/></svg>AI assist</button><span class="aipick"><button id="aisrc" class="btn" type="button" aria-haspopup="listbox" aria-expanded="false"><span class="aisl"></span><svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div id="aisrc-pop" class="cppop aipop" role="listbox" aria-label="What AI assist runs" tabindex="-1" hidden></div></span></span>
-      <button class="btn" id="blank" title="Mark null - nothing in this frame (N or 0)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ban"/></svg>Mark null</button><span class="copypick"><button class="btn" id="copylb" type="button" aria-haspopup="dialog" aria-expanded="false" title="Copy labels from another frame (P: from the previous frame)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>Copy labels</button><div id="copy-pop" class="cppop copypop" role="dialog" aria-label="Copy labels into this frame" hidden></div></span>
-      <button class="btn" id="reject" title="Reject this frame (R)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg><span>Reject</span></button>
-      <button class="btn pri" id="save" title="Save (S) - also saves on navigate"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Save</button>
-      <button class="btn danger" id="del" title="Move this frame to the Deleted tab (Del) - it can be restored from there"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-trash"/></svg><span>Delete</span></button>
+      <span class="tgroup"><button class="btn ib tipl" id="back" type="button" aria-label="Back to the gallery" data-tip="Back to the gallery"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-back"/></svg></button></span>
+      <span class="tgroup"><button class="btn ib tipl" id="prev" type="button" aria-label="Previous frame" data-tip="Previous frame · ←"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-prev"/></svg></button><button class="btn ib" id="next" type="button" aria-label="Next frame" data-tip="Next frame · →"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-next"/></svg></button></span>
+      <div class="where">
+        <div class="wl"><span id="pos"></span><span id="title">—</span></div>
+        <div class="wprog" aria-hidden="true"><i id="progbar"></i></div>
+      </div>
+      <span class="aigroup tgroup"><button class="btn ib tipr" id="ai" type="button" aria-label="Run AI assist" data-tip="Run AI assist · A or \"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ai"/></svg></button><span class="aipick"><button id="aisrc" class="btn" type="button" aria-haspopup="listbox" aria-expanded="false"><span class="aisl"></span><svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div id="aisrc-pop" class="cppop aipop" role="listbox" aria-label="What AI assist runs" tabindex="-1" hidden></div></span></span>
+      <span class="tgroup"><button class="btn ib tipr" id="blank" type="button" aria-label="Mark null: nothing in this frame" data-tip="Mark null: nothing in this frame · N or 0"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ban"/></svg></button><span class="copypick"><button class="btn ib tipr" id="copylb" type="button" aria-label="Copy labels from another frame" data-tip="Copy labels from another frame · P = previous" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg></button><div id="copy-pop" class="cppop copypop" role="dialog" aria-label="Copy labels into this frame" hidden></div></span><button class="btn ib tipr" id="reject" type="button" aria-label="Reject this frame" data-tip="Reject this frame · R"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg><span class="sr">Reject</span></button></span>
+      <span class="tgroup tsave"><button class="btn pri ib tipr" id="save" type="button" aria-label="Save" data-tip="Save · S (also saves when you move on)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></button><button class="btn danger ib tipr" id="del" type="button" aria-label="Move to Deleted" data-tip="Move to Deleted · Del (can be restored)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-trash"/></svg><span class="sr">Delete</span></button></span>
     </div>
     <div id="stage">
       <canvas id="cv"></canvas>
