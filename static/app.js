@@ -22,6 +22,8 @@ let status_ = 'all', page = 1, per = 60, query = '';
 let counts = {}, pages = 1, selected = new Set();
 let total = 0, pagePer = 60;                     // frames in the whole filtered list, page size
 let wasF = '', wasCounts = {};                   // Deleted tab: "was annotated" etc. filter
+let pendingCopy = null;                          // copied labels awaiting Keep/Undo: {from, refs, before, wasDirty, n, dup}
+let curNeighbours = {prev: null, next: null};    // the open frame's neighbours in name order
 let classes = [], activeClass = 0, classHi = 0;
 
 let img = new Image(), iw = 0, ih = 0;
@@ -1029,6 +1031,7 @@ function renderFramePager() {
 
 // Jump to another page while annotating: save the open frame, then open the first frame there.
 async function gotoPage(p, openLast) {
+  if (copyPending()) return;
   p = clampPage(p);
   if (p === page || stepping) { renderFramePager(); return; }
   stepping = true;
@@ -1182,6 +1185,7 @@ function renderFrameList() {
  * wrote them into the wrong label file. */
 let openSeq = 0;
 async function openFrame(name, skipSave) {
+  if (pendingCopy && name !== cur) { copyPending(); return; }   // keep or undo the copy first
   const seq = ++openSeq;
   if (dirty && cur && !skipSave) await save(true);
   if (seq !== openSeq) return;                   // a later frame was asked for meanwhile
@@ -1191,6 +1195,7 @@ async function openFrame(name, skipSave) {
   renderFrameList();
   const d = await api(`/api/label?folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}`);
   if (seq !== openSeq || cur !== name) return;   // stale answer: drop it
+  curNeighbours = {prev: d.prev || null, next: d.next || null};
   iw = d.w; ih = d.h;
   boxes = d.boxes.map(b => [b.x0, b.y0, b.x1, b.y1, b.cls]);
   sel = -1; cands = []; candHi = -1; dirty = false;
@@ -1342,7 +1347,9 @@ function render() {
     const col = colorOf(b[4]);
     ctx.strokeStyle = i === sel ? '#1b2230' : col;
     ctx.lineWidth = i === sel ? 3 : 2.5;           // bold enough to read on any background
+    if (pendingCopy && pendingCopy.refs.has(b)) ctx.setLineDash([7, 4]);   // copied, not yet kept
     const o = outline(x0, y0, x1, y1, ctx.lineWidth);
+    ctx.setLineDash([]);
     ctx.font = 'bold 11px ui-monospace,monospace';
     const tag = `${nameOf(b[4])} ${Math.round(b[2] - b[0])}×${Math.round(b[3] - b[1])}`;
     const tw = ctx.measureText(tag).width + 6;
@@ -1839,6 +1846,7 @@ function boxVerdict(b) {
 }
 
 function renderBoxes() {
+  if (pendingCopy && !boxes.some(b => pendingCopy.refs.has(b))) { pendingCopy = null; showCopyBar(); }
   syncCurRow();
   if (cands.length) renderCands();               // a box added, moved or deleted changes which are taken
   $('#bcount').textContent = boxes.length || '';
@@ -1958,12 +1966,180 @@ function renderCands() {
   });
 }
 
+/* ---------------------------------------------------------------- copy labels
+ * Near-duplicate frames - the same scene with one thing moved - can take another frame's labels
+ * instead of being boxed from scratch. The copy is never final on its own: copied boxes are drawn
+ * dashed and a bar asks to Keep or Undo. Until then the frame cannot be left, so an unchecked
+ * copy is never saved by accident; saving counts as keeping. If this frame already has boxes the
+ * copied ones are added, and any that duplicate a box already here are skipped. */
+
+function copyPending() {
+  if (!pendingCopy) return false;
+  toast('Keep or undo the copied labels first — Enter keeps, Esc undoes', 'err');
+  const bar = $('#copybar');
+  bar.classList.remove('flash'); void bar.offsetWidth; bar.classList.add('flash');
+  return true;
+}
+
+function showCopyBar() {
+  const bar = $('#copybar');
+  bar.hidden = !pendingCopy;
+  if (!pendingCopy) return;
+  const {n, dup, from} = pendingCopy;
+  bar.querySelector('.cbt').textContent =
+    `${n} box${n === 1 ? '' : 'es'} copied from ${shortName(from, 16, 6)}` +
+    (dup ? ` (${dup} already here, skipped)` : '') + ' — adjust if needed, then';
+  bar.title = `Copied from ${from}`;
+}
+
+async function copyFrom(src) {
+  if (!cur || !src || src === cur) return;
+  if (copyPending()) return;
+  closeCopyPick();
+  let d;
+  try { d = await api(`/api/label?folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(src)}`); }
+  catch (e) { toast('Copy failed: ' + e.message, 'err'); return; }
+  if (!d.boxes.length) { toast(`${src} has no labels to copy`, 'err'); return; }
+  // same folder means the same frame size; scale anyway, so a stray odd size cannot misplace boxes
+  const sx = iw / d.w, sy = ih / d.h, add = [];
+  let dup = 0;
+  for (const b of d.boxes) {
+    const nb = clampBox([b.x0 * sx, b.y0 * sy, b.x1 * sx, b.y1 * sy, b.cls]);
+    if (boxes.some(e => iouBox(e, nb) >= 0.9)) { dup++; continue; }
+    add.push(nb);
+  }
+  if (!add.length) {
+    toast(dup === 1 ? `The box from ${src} is already on this frame` : `All ${dup} boxes from ${src} are already on this frame`);
+    return;
+  }
+  const before = boxes.map(b => b.slice());
+  remember();
+  boxes.push(...add);
+  pendingCopy = {from: src, refs: new Set(add), before, wasDirty: dirty, n: add.length, dup};
+  sel = -1; dirty = true;
+  renderBoxes(); render(); showCopyBar();
+}
+
+function keepCopy() {
+  if (!pendingCopy) return;
+  pendingCopy = null; showCopyBar(); render();
+  toast('Copied labels kept — save (S) or move on to save them', 'ok');
+}
+
+function undoCopy() {
+  if (!pendingCopy) return;
+  const {before, wasDirty} = pendingCopy;
+  pendingCopy = null;
+  remember();
+  boxes = before.map(b => b.slice());
+  sel = -1; dirty = wasDirty;
+  renderBoxes(); render(); showCopyBar();
+  toast('Copy undone — the frame is as it was');
+}
+
+function copyPrevious() {
+  if (!cur) return;
+  if (!curNeighbours.prev) { toast('This is the first frame of the folder — there is no previous frame'); return; }
+  copyFrom(curNeighbours.prev);
+}
+
+$('#copykeep').onclick = keepCopy;
+$('#copyundo').onclick = undoCopy;
+
+/* the picker: previous frame, or any frame in this folder found by name */
+let copyHits = [], copyHi = -1, copyTimer = 0;
+async function openCopyPick() {
+  if (!cur || copyPending()) return;
+  closeClassPick(); closeAiPick(); closeBoxMenu();
+  const pop = $('#copy-pop');
+  const prev = curNeighbours.prev;
+  pop.innerHTML = `
+    <div class="cpsec">Copy labels into this frame</div>
+    <div class="copyrow prevrow off" id="copy-prev" role="button" tabindex="-1">
+      <span class="ait">Previous frame <kbd>P</kbd></span>
+      <span class="ais">${prev ? 'checking…' : 'This is the first frame of the folder — there is no previous frame'}</span>
+    </div>
+    <div class="cpsec">Or a frame by name</div>
+    <input id="copy-q" class="inp" placeholder="Search frames in this folder…" autocomplete="off" spellcheck="false">
+    <div id="copy-list"><div class="cpnone">Type part of a file name</div></div>`;
+  pop.hidden = false;
+  $('#copylb').setAttribute('aria-expanded', 'true');
+  $('#copy-q').oninput = () => { clearTimeout(copyTimer); copyTimer = setTimeout(searchCopy, 200); };
+  $('#copy-q').onkeydown = copyKeys;
+  $('#copy-q').focus();
+  if (prev) {
+    // how many boxes the previous frame has decides whether copying it means anything
+    try {
+      const d = await api(`/api/label?folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(prev)}`);
+      const row = $('#copy-prev');
+      if (!row) return;
+      const n = d.boxes.length;
+      row.classList.toggle('off', !n);
+      row.title = prev;
+      row.querySelector('.ais').textContent = n
+        ? `${shortName(prev, 18, 6)} · ${n} box${n === 1 ? '' : 'es'}`
+        : `${shortName(prev, 18, 6)} has no labels to copy`;
+      if (n) row.onclick = () => copyFrom(prev);
+    } catch { /* the search still works */ }
+  }
+}
+function closeCopyPick() {
+  const pop = $('#copy-pop');
+  if (pop.hidden) return;
+  const had = pop.contains(document.activeElement);
+  pop.hidden = true; pop.innerHTML = '';
+  $('#copylb').setAttribute('aria-expanded', 'false');
+  if (had) $('#copylb').focus({preventScroll: true});
+}
+async function searchCopy() {
+  const q = ($('#copy-q') || {}).value || '';
+  const list = $('#copy-list');
+  if (!list) return;
+  if (!q.trim()) { copyHits = []; list.innerHTML = '<div class="cpnone">Type part of a file name</div>'; return; }
+  try {
+    const r = await api(`/api/frames?folder=${encodeURIComponent(folder)}&status=all&per=30&page=1&q=${encodeURIComponent(q)}`);
+    copyHits = r.items.filter(f => f.name !== cur);
+    copyHi = copyHits.findIndex(f => f.boxes > 0);
+    renderCopyHits(r.total - (r.items.length - copyHits.length));
+  } catch (e) { list.innerHTML = `<div class="cpnone">Search failed: ${esc(e.message)}</div>`; }
+}
+function renderCopyHits(total) {
+  const list = $('#copy-list');
+  list.innerHTML = copyHits.length ? copyHits.map((f, i) => {
+    const ok = f.boxes > 0;
+    return `<div class="copyrow${ok ? '' : ' off'}${i === copyHi ? ' hi' : ''}" data-i="${i}" title="${esc(f.name)}${ok ? '' : ' — no labels to copy'}">
+      <span class="ait">${esc(shortName(f.name, 22, 6))}</span>
+      <span class="ais">${ok ? `${f.boxes} box${f.boxes === 1 ? '' : 'es'} · ${f.classes.map(nameOf).join(', ')}` : 'no labels'}</span></div>`;
+  }).join('') + (total > copyHits.length ? `<div class="cpnone">${total - copyHits.length} more — type more of the name</div>` : '')
+    : '<div class="cpnone">No frame in this folder matches</div>';
+  list.querySelectorAll('.copyrow').forEach(r => {
+    const f = copyHits[+r.dataset.i];
+    if (f.boxes > 0) r.onclick = () => copyFrom(f.name);
+  });
+}
+function copyKeys(e) {
+  e.stopPropagation();
+  const ok = copyHits.map((f, i) => f.boxes > 0 ? i : -1).filter(i => i >= 0);
+  if (e.key === 'Escape') { e.preventDefault(); closeCopyPick(); }
+  else if (e.key === 'Enter') { e.preventDefault(); if (copyHi >= 0) copyFrom(copyHits[copyHi].name); }
+  else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && ok.length) {
+    e.preventDefault();
+    const at = ok.indexOf(copyHi), d = e.key === 'ArrowDown' ? 1 : -1;
+    copyHi = ok[(at + d + ok.length) % ok.length];
+    renderCopyHits(copyHits.length);
+    const hi = $('#copy-list .copyrow.hi'); if (hi) hi.scrollIntoView({block: 'nearest'});
+  }
+}
+$('#copylb').onclick = () => $('#copy-pop').hidden ? openCopyPick() : closeCopyPick();
+document.addEventListener('mousedown', e => { if (!e.target.closest('.copypick')) closeCopyPick(); }, true);
+
 async function save(quiet) {
   if (!cur) return;
   const payload = boxes.map(b => ({x0: b[0], y0: b[1], x1: b[2], y1: b[3], cls: b[4]}));
   try {
     const r = await post('/api/label', {folder, name: cur, boxes: payload});
     dirty = false;
+    if (pendingCopy) { pendingCopy = null; showCopyBar(); render(); }   // saving = keeping the copy
     const f = frames.find(x => x.name === cur);
     if (f) {
       f.boxes = r.boxes;
@@ -2077,6 +2253,7 @@ async function runAI() {
 
 /* ---------------------------------------------------------------- buttons */
 $('#back').onclick = async () => {
+  if (copyPending()) return;
   if (dirty) await save(true);
   await refreshFolderCounts();
   await loadFrames();
@@ -2131,7 +2308,7 @@ function showDeleted(on) {
  * the Deleted tab, where it can be restored or removed for good. Any boxes drawn on it are
  * saved first, so a restore brings them back too. */
 async function moveCurrent(trash) {
-  if (!cur || stepping) return;
+  if (!cur || stepping || copyPending()) return;
   const name = cur;
   const f = frames.find(x => x.name === name);
   if (trash && f && f.status === 'deleted') {
@@ -2280,6 +2457,9 @@ document.addEventListener('keydown', e => {
   if (k === '1') { zoomTo(1); return; }
   if (k === '?') { $('#keysveil').classList.toggle('on'); return; }
   if (k === 'g' || k === 'G') { $('#guideveil').classList.toggle('on'); return; }
+  if (pendingCopy && k === 'Enter') { e.preventDefault(); keepCopy(); return; }
+  if (pendingCopy && k === 'Escape') { e.preventDefault(); undoCopy(); return; }
+  if (k === 'p' || k === 'P') { copyPrevious(); return; }
   if (k === 's' || k === 'S') { save(); return; }
   if (k === 'n' || k === 'N' || k === '0') { $('#blank').click(); return; }
   if (k === 'r' || k === 'R') { $('#reject').click(); return; }

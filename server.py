@@ -1078,9 +1078,18 @@ def get_label(folder: str, name: str):
         raise HTTPException(404, "no such frame")
     h, w = im.shape[:2]
     lp = label_dir(d) / (Path(name).stem + ".txt")
+    # the frames either side in the folder's name order, whatever tab or page is showing -
+    # "copy the previous frame's labels" means the previous file, not the previous card
+    order = [r[0] for r in scan_frames(d)]
+    try:
+        k = order.index(name)
+    except ValueError:
+        k = -1
+    prev = order[k - 1] if k > 0 else None
+    nxt = order[k + 1] if 0 <= k < len(order) - 1 else None
     return {"w": int(w), "h": int(h), "boxes": read_boxes(lp, w, h),
             "has_label": lp.exists(), "rejected": name in rejected_set(d),
-            "deleted": name in deleted_map(d)}
+            "deleted": name in deleted_map(d), "prev": prev, "next": nxt}
 
 
 class SaveReq(BaseModel):

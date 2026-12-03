@@ -680,3 +680,28 @@ kbd{font-family:var(--mono);font-size:11px;background:var(--panel2);border:1px s
 #g-bar .fcustom .inp{flex:none;min-width:0}   /* .inp's 200px minimum is for full-size fields */
 #g-bar .fcustom #fcop{width:88px}
 #g-bar .fcustom input.inp{width:64px;padding-left:6px;padding-right:2px}
+
+/* ---------------------------------------------------------------- copy labels */
+.copypick{position:relative;display:inline-flex}
+.copypop{left:auto;right:0;width:330px;outline:none}
+.copypop .inp{width:100%;min-width:0;margin:2px 0 6px}
+#copy-list{max-height:300px;overflow:auto}
+.copyrow{display:flex;flex-direction:column;gap:2px;padding:7px 10px;border-radius:5px;cursor:pointer}
+.copyrow .ait{font-size:12.5px;font-weight:600;color:var(--fg);font-family:var(--mono);display:flex;gap:6px;align-items:center}
+.prevrow .ait{font-family:inherit;font-size:13px}
+.copyrow .ais{font-size:11.5px;color:var(--dim)}
+.copyrow:hover,.copyrow.hi{background:var(--panel2)}
+.copyrow.hi{box-shadow:inset 0 0 0 1px var(--line2)}
+.copyrow.off{cursor:not-allowed;background:none;box-shadow:none}
+.copyrow.off .ait{color:var(--dim);font-weight:500}
+/* copied, not yet kept: a bar over the picture that cannot be missed */
+.copybar{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:13;display:flex;
+  align-items:center;gap:8px;padding:6px 8px 6px 14px;border-radius:999px;background:#fffbe9;
+  border:1px solid var(--accent-edge);box-shadow:0 6px 18px rgba(20,30,45,.16);font-size:12.5px;
+  color:#5c4700;font-weight:600;white-space:nowrap;max-width:calc(100% - 24px)}
+.copybar[hidden]{display:none}
+.copybar .cbt{overflow:hidden;text-overflow:ellipsis}
+.copybar kbd{font-size:10px;margin-left:4px}
+.copybar.flash{animation:copyflash .7s ease-out}
+@keyframes copyflash{0%{box-shadow:0 0 0 0 rgba(224,174,0,.8)}100%{box-shadow:0 0 0 12px rgba(224,174,0,0)}}
+@media (prefers-reduced-motion:reduce){.copybar.flash{animation:none}}

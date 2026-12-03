@@ -23,6 +23,7 @@
 <g id="i-box"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M12 9v6M9 12h6"/></g>
 <g id="i-hand"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 0 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.4l-3.6-3.6a2 2 0 0 1 2.8-2.8L6 15"/></g>
 <g id="i-keyboard"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></g>
+<g id="i-copy"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></g>
 <g id="i-info"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6h.01"/></g>
 <g id="i-grid"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></g>
 <g id="i-list"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></g>
@@ -172,7 +173,7 @@
       <span id="title">—</span>
       <span class="sp"></span>
       <span class="aigroup"><button class="btn" id="ai" title="Run the detectors (A or \)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ai"/></svg>AI assist</button><span class="aipick"><button id="aisrc" class="btn" type="button" aria-haspopup="listbox" aria-expanded="false"><span class="aisl"></span><svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div id="aisrc-pop" class="cppop aipop" role="listbox" aria-label="What AI assist runs" tabindex="-1" hidden></div></span></span>
-      <button class="btn" id="blank" title="Mark null - nothing in this frame (N or 0)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ban"/></svg>Mark null</button>
+      <button class="btn" id="blank" title="Mark null - nothing in this frame (N or 0)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ban"/></svg>Mark null</button><span class="copypick"><button class="btn" id="copylb" type="button" aria-haspopup="dialog" aria-expanded="false" title="Copy labels from another frame (P: from the previous frame)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>Copy labels</button><div id="copy-pop" class="cppop copypop" role="dialog" aria-label="Copy labels into this frame" hidden></div></span>
       <button class="btn" id="reject" title="Reject this frame (R)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg><span>Reject</span></button>
       <button class="btn pri" id="save" title="Save (S) - also saves on navigate"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Save</button>
       <button class="btn danger" id="del" title="Move this frame to the Deleted tab (Del) - it can be restored from there"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-trash"/></svg><span>Delete</span></button>
@@ -181,6 +182,7 @@
       <canvas id="cv"></canvas>
       <div id="boxmenu" role="menu" hidden></div>
       <div id="loupe"><canvas id="lp" width="210" height="210"></canvas></div>
+      <div id="copybar" class="copybar" role="status" aria-live="polite" hidden><span class="cbt"></span><button class="btn pri sm" id="copykeep" type="button">Keep <kbd>Enter</kbd></button><button class="btn sm" id="copyundo" type="button">Undo <kbd>Esc</kbd></button></div>
       <div id="peeknote" aria-live="polite">Labels hidden · release <kbd>Shift</kbd></div>
       <div id="viewbar">
         <button id="t-draw" class="on" title="Box tool: drag to draw a box (B)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-box"/></svg></button>
@@ -321,6 +323,7 @@
         <div><kbd>S</kbd><span>save</span></div>
         <div><kbd>N</kbd><kbd>0</kbd><span>mark null</span></div>
         <div><kbd>R</kbd><span>reject</span></div>
+        <div><kbd>P</kbd><span>copy the previous frame's labels (then Enter keep, Esc undo)</span></div>
         <div><kbd>G</kbd><span>how to decide: what to box, what to reject</span></div>
         <div><kbd>A</kbd><kbd>\</kbd><span>AI assist: run the detectors</span></div>
         <div><kbd>E</kbd><span>contrast enhance</span></div>
