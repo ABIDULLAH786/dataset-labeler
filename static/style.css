@@ -855,3 +855,9 @@ kbd{font-family:var(--mono);font-size:11px;background:var(--panel2);border:1px s
 
 /* the toolbar sits above the picture area, so its tooltips are never drawn under the image */
 #bar{position:relative;z-index:25}
+
+/* the "20px→obj" chip is a button: one click makes the box aerial_object */
+.bx .vd.tofix{cursor:pointer;font:inherit;font-family:var(--mono);font-size:10.5px;font-weight:700;
+  transition:background .12s,box-shadow .12s}
+.bx .vd.tofix:hover{background:#e9dcfa;box-shadow:0 0 0 2px #d7c3ee}
+.bx .vd.tofix:focus-visible{outline:2px solid #6b3fa0;outline-offset:1px}

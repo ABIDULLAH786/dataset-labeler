@@ -1971,9 +1971,25 @@ function renderBoxes() {
   if (thin) msg.push(`${thin} box${thin > 1 ? 'es are' : ' is'} thinner than 1:5 — that is a wire or an edge, delete the box`);
   $('#boxwarn').className = msg.length ? 'boxwarn on' : 'boxwarn';
   $('#boxwarn').innerHTML = msg.map(esc).join('<br>');
+  const openCls = openClassId();
   $('#boxes').innerHTML = boxes.length ? boxes.map((b, i) => {
     const v = boxVerdict(b);
     const chip = v.k === 'cliff' ? `${Math.round(v.lo)}px&rarr;obj` : Math.round(v.a);
+    // the "→obj" chip is also the fix: click it to make this box the open class
+    if (v.k === 'cliff') {
+      const tip = openCls >= 0
+        ? `Click to change this box to ${nameOf(openCls)}. ${v.t}`
+        : `No aerial_object class in this folder - add it under Classes to switch boxes to it. ${v.t}`;
+      return `<div class="bx${i === sel ? ' sel' : ''}" data-i="${i}" style="--c:${colorOf(b[4])}">
+       <i></i>
+       <span class="bn">${esc(nameOf(b[4]))}</span>
+       <span class="sz">${Math.round(b[2] - b[0])}×${Math.round(b[3] - b[1])}</span>
+       ${openCls >= 0
+         ? `<button type="button" class="vd cliff tofix" title="${esc(tip)}" aria-label="Change this box to ${esc(nameOf(openCls))}">${chip}</button>`
+         : `<span class="vd cliff" title="${esc(tip)}">${chip}</span>`}
+       <button class="x" title="Remove">×</button>
+     </div>`;
+    }
     return `<div class="bx${i === sel ? ' sel' : ''}" data-i="${i}" style="--c:${colorOf(b[4])}">
        <i></i>
        <span class="bn">${esc(nameOf(b[4]))}</span>
@@ -1990,7 +2006,24 @@ function renderBoxes() {
       remember();
       boxes.splice(i, 1); sel = -1; dirty = true; renderBoxes(); render();
     };
+    const fix = el.querySelector('.tofix');
+    if (fix) fix.onclick = e => {
+      e.stopPropagation();                         // only the class changes, nothing is selected
+      const to = openClassId(), from = boxes[i][4];
+      if (to < 0 || from === to) return;
+      remember();
+      boxes[i][4] = to; dirty = true;
+      renderBoxes(); render();
+      toast(`${nameOf(from)} → ${nameOf(to)}`, 'ok');
+    };
   });
+}
+
+// The dataset's open class - "aerial_object", or another name for "don't know what it is".
+// An exact aerial_object wins over the looser names; -1 when the folder has none.
+function openClassId() {
+  const exact = classes.findIndex(c => /^aerial[ _-]?object$/i.test(c.name));
+  return exact >= 0 ? exact : classes.findIndex(c => OPEN_CLASS.test(c.name));
 }
 
 /* How a candidate relates to the boxes already on the frame:
