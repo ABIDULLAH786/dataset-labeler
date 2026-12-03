@@ -907,9 +907,14 @@ def set_classes(req: ClassReq):
 @app.get("/api/frames")
 def frames(folder: str, status: str = "all", page: int = 1, per: int = 60, q: str = "",
            was: str = "", cls: str = "", szlt: float = 0, szge: float = 0,
-           wlt: float = 0, hlt: float = 0, wge: float = 0, hge: float = 0):
+           wlt: float = 0, hlt: float = 0, wge: float = 0, hge: float = 0,
+           group: int = 0, find: str = ""):
     """
-    One page of a tab. The Deleted tab is ordered most recently deleted first, and `was`
+    One page of a tab.
+
+    With group=1, `folder` is a path PREFIX and the page gathers every image folder under it
+    ("" for the whole root), in folder order. Every item names its own folder, since two
+    folders can hold files of the same name. `find` opens the page that holds that frame. The Deleted tab is ordered most recently deleted first, and `was`
     narrows it to frames that were in a given state before they were deleted.
 
     `cls` (comma-separated class ids) and the size bounds filter on BOXES, not frames, and are
@@ -921,13 +926,14 @@ def frames(folder: str, status: str = "all", page: int = 1, per: int = 60, q: st
     Size is the box's LONGEST SIDE in image pixels - max(w, h) after un-normalising against the
     folder's frame size.
     """
-    d = folder_dir(folder)
-    notes = {}
-    f = d / "REVIEW.csv"
-    if f.exists():
-        for r in csv.DictReader(open(f, encoding="utf-8-sig")):
-            notes[r.get("image", "")] = r.get("note", "")
-    dm = deleted_map(d)
+    if group:
+        pre = folder.strip("/")
+        members = [f["name"] for f in folders()
+                   if pre in ("", ".") or f["name"] == pre or f["name"].startswith(pre + "/")]
+        if not members:
+            raise HTTPException(404, f"no image folders under: {folder}")
+    else:
+        members = [folder]
     items = []
     counts = {"all": 0, "unassigned": 0, "annotated": 0, "null": 0, "rejected": 0, "deleted": 0}
     was_counts = {"unassigned": 0, "annotated": 0, "null": 0, "rejected": 0}
@@ -941,7 +947,7 @@ def frames(folder: str, status: str = "all", page: int = 1, per: int = 60, q: st
     # frames match, not how many exist - otherwise a filter that worked looked like it did
     # nothing. `unfiltered` keeps the plain counts, for "289 of 652".
     unfiltered = dict(counts)
-    for name, _has, n, cls_, base, bpx in scan_frames(d):
+    for rel, d, notes, dm, name, _has, n, cls_, base, bpx in _rows(members):
         st = "deleted" if name in dm else base
         unfiltered[st] += 1
         unfiltered["all"] += 1
@@ -963,7 +969,7 @@ def frames(folder: str, status: str = "all", page: int = 1, per: int = 60, q: st
             continue
         if was and st == "deleted" and base != was:
             continue
-        item = {"name": name, "n": frame_no(name), "boxes": n, "status": st,
+        item = {"name": name, "folder": rel, "n": frame_no(name), "boxes": n, "status": st,
                 "classes": sorted(cls_), "note": notes.get(name, ""),
                 "maxpx": round(max((b[1] for b in bpx), default=0))}
         if st == "deleted":
@@ -973,10 +979,29 @@ def frames(folder: str, status: str = "all", page: int = 1, per: int = 60, q: st
         items.sort(key=lambda it: -it["deleted_at"])          # newest first; stable within
     per = max(1, min(400, per))
     pages = max(1, (len(items) + per - 1) // per)
+    if find:
+        at = next((k for k, it in enumerate(items) if it["name"] == find), -1)
+        if at >= 0:
+            page = at // per + 1
     page = max(1, min(page, pages))
     return {"total": len(items), "page": page, "pages": pages, "per": per,
             "counts": counts, "unfiltered": unfiltered, "filtered": sized, "was_counts": was_counts,
+            "group_folders": members if group else None,
             "items": items[(page - 1) * per: page * per]}
+
+
+def _rows(members):
+    """Every frame of the given folders, in order, with what frames() needs about its folder."""
+    for rel in members:
+        d = folder_dir(rel)
+        notes = {}
+        f = d / "REVIEW.csv"
+        if f.exists():
+            for r in csv.DictReader(open(f, encoding="utf-8-sig")):
+                notes[r.get("image", "")] = r.get("note", "")
+        dm = deleted_map(d)
+        for row in scan_frames(d):
+            yield (rel, d, notes, dm, *row)
 
 
 def hex_bgr(h: str):

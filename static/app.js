@@ -21,7 +21,10 @@ let folder = null, folders = [], frames = [], cur = null;
 let status_ = 'all', page = 1, per = 60, query = '';
 let counts = {}, pages = 1, selected = new Set();
 let total = 0, pagePer = 60;                     // frames in the whole filtered list, page size
-let wasF = '', wasCounts = {};                   // Deleted tab: "was annotated" etc. filter
+let wasF = '', wasCounts = {};
+// The gallery can show one folder, or every folder under a path at once ("" = the whole root).
+// group is that path, or null for one folder; groupFolders lists the folders it gathered.
+let group = null, groupFolders = null;                   // Deleted tab: "was annotated" etc. filter
 let pendingCopy = null;                          // copied labels awaiting Keep/Undo: {from, refs, before, wasDirty, n, dup}
 let curNeighbours = {prev: null, next: null};    // the open frame's neighbours in name order
 let classes = [], activeClass = 0, classHi = 0;
@@ -133,6 +136,7 @@ function syncUrl(push) {
   const view = document.body.dataset.view === 'annotate' ? 'annotate' : 'gallery';
   const p = new URLSearchParams({folder, status: status_, page, per});
   if (query) p.set('q', query);
+  if (group !== null && view === 'gallery') p.set('group', group);
   if (wasF && status_ === 'deleted') p.set('was', wasF);
   if (view === 'annotate' && cur) p.set('frame', cur);
   const url = `#${view}?${p}`;
@@ -148,6 +152,7 @@ async function restoreFromUrl() {
     if (dirty && cur) await save(true);
     const want = folders.find(f => f.name === u.get('folder'));
     folder = want ? want.name : folders[0].name;
+    group = view === 'gallery' && u.has('group') ? u.get('group') : null;
     status_ = STATUSES.some(s => s[0] === u.get('status')) ? u.get('status') : 'all';
     per = +u.get('per') || per;
     page = +u.get('page') || 1;
@@ -653,8 +658,20 @@ const countsLine = fs => {
     sum('deleted') ? ` · <span class="fdel">${sum('deleted')} deleted</span>` : ''}`;
 };
 
+// 42110 -> "42.1k": frame counts get large, folder counts do not
+const compact = n => n >= 10000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1)}k` : n.toLocaleString();
+const ICON = id => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#${id}"/></svg>`;
+// the real path every folder of a section shares, which is what the server gathers by
+function realPrefix(fs) {
+  const parts = fs.map(f => f.name.split('/'));
+  const out = [];
+  for (let i = 0; parts.every(p => i < p.length) && parts.every(p => p[i] === parts[0][i]); i++) out.push(parts[0][i]);
+  return out.join('/');
+}
+const viewingGroup = pre => group !== null && group === pre;
+
 function folderRow(f, label, depth) {
-  return `<div class="fo${f.name === folder ? ' on' : ''}" data-n="${esc(f.name)}" style="--d:${depth}"
+  return `<div class="fo${f.name === folder && group === null ? ' on' : ''}" data-n="${esc(f.name)}" style="--d:${depth}"
             title="${esc(f.name)} — ${esc(f.layout || '')}">
             <span class="fon">${esc(label)}</span>
             <small>${countsLine([f])}</small>
@@ -664,18 +681,27 @@ function folderRow(f, label, depth) {
 function sectionHtml(n, depth) {
   const fs = allIn(n);
   const open = isOpen(n.key);
-  const here = fs.some(f => f.name === folder);
+  const pre = realPrefix(fs);
+  // on the way to the folder being worked in - or, in a combined view, the section shown
+  const here = group === null ? fs.some(f => f.name === folder)
+    : group !== '' && (pre === group || group.startsWith(pre + '/'));
+  const frames_ = fs.reduce((a, f) => a + (f.count || 0), 0);
   // closed, the section still names the open folder, so "where am I" never needs a click
-  const rest = here && !open
+  const rest = here && !open && group === null
     ? (folder === n.key ? '(this folder)' : shownParts(folder).slice(n.key.split('/').length).join('/') || '(this folder)')
     : '';
   const nFolders = fs.length;
-  return `<div class="fg${open ? ' open' : ''}${here ? ' here' : ''}" data-g="${esc(n.key)}" style="--d:${depth}">
+  return `<div class="fg${open ? ' open' : ''}${here ? ' here' : ''}${viewingGroup(pre) ? ' viewing' : ''}" data-g="${esc(n.key)}" data-pre="${esc(pre)}" style="--d:${depth}">
       <div class="fgh" title="${esc(n.key)}${here ? ' — you are working in here' : ''}"
            aria-expanded="${open}" role="button" tabindex="0">
         <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
         <span class="fgn">${esc(n.name)}</span>
-        <span class="fgc" title="${nFolders} image folder${nFolders === 1 ? '' : 's'}">${nFolders}</span>
+        <span class="fgcounts">
+          <span class="fgc" title="${nFolders} image folder${nFolders === 1 ? '' : 's'}">${ICON('i-folder')}${nFolders}</span>
+          <span class="fgf" title="${frames_.toLocaleString()} frames">${ICON('i-images')}${compact(frames_)}</span>
+          <button class="fgall" type="button" title="Show all ${frames_.toLocaleString()} frames in ${esc(n.name)} in the gallery"
+                  aria-label="Show all frames in ${esc(n.name)}">${ICON('i-grid')}</button>
+        </span>
         ${rest ? `<span class="fgcur" title="The folder open in the gallery">${esc(rest)}</span>` : ''}
         <small>${countsLine(fs)}</small>
       </div>
@@ -696,7 +722,24 @@ function renderFolders() {
   $('#folder-n').title = nTop ? `${nTop} dataset(s), ${folders.length} image folders` : '';
   $('#fo-all').classList.toggle('hidden', !keys.length);
   $('#fo-all').textContent = keys.some(k => !isOpen(k)) ? 'expand all' : 'collapse all';
-  $('#folders').innerHTML = nodeHtml(tree, 0);
+  const totalFrames = folders.reduce((a, f) => a + (f.count || 0), 0);
+  const allRow = folders.length > 1
+    ? `<div class="foall-row${viewingGroup('') ? ' on' : ''}" role="button" tabindex="0"
+           title="Show all ${totalFrames.toLocaleString()} frames from every folder in the gallery">
+         ${ICON('i-images')}<span class="fon">All folders</span>
+         <span class="fgcounts"><span class="fgc">${ICON('i-folder')}${folders.length}</span>
+           <span class="fgf">${ICON('i-images')}${compact(totalFrames)}</span></span>
+       </div>` : '';
+  $('#folders').innerHTML = allRow + nodeHtml(tree, 0);
+  const ar = $('#folders .foall-row');
+  if (ar) {
+    ar.onclick = () => showGroup('');
+    ar.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showGroup(''); } };
+  }
+  $('#folders').querySelectorAll('.fgall').forEach(b => b.onclick = e => {
+    e.stopPropagation();                         // the header itself opens and closes
+    showGroup(b.closest('.fg').dataset.pre);
+  });
   $('#folders').querySelectorAll('.fo').forEach(d =>
     d.onclick = () => selectFolder(d.dataset.n));
   $('#folders').querySelectorAll('.fgh').forEach(h => {
@@ -717,6 +760,7 @@ $('#fo-all').onclick = () => {
 };
 
 async function selectFolder(name) {
+  group = null; groupFolders = null;
   folder = name;
   page = 1; selected.clear();
   renderFolders();
@@ -725,14 +769,69 @@ async function selectFolder(name) {
 }
 
 /* ---------------------------------------------------------------- gallery */
+/* A gallery frame is identified by folder AND name: a combined view mixes folders, and train/
+ * and val/ can both hold an img_001.jpg. Selection stores these keys; every batch action is
+ * split back into one request per folder. */
+const KSEP = '\u0001';
+const fkey = f => `${f.folder ?? folder}${KSEP}${f.name}`;
+const splitKey = k => { const i = k.indexOf(KSEP); return [k.slice(0, i), k.slice(i + 1)]; };
+function byFolder(keys) {
+  const m = new Map();
+  for (const k of keys) { const [f, n] = splitKey(k); if (!m.has(f)) m.set(f, []); m.get(f).push(n); }
+  return m;
+}
+async function postEach(path, keys, extra = {}) {   // one request per folder, numbers summed
+  const sum = {};
+  for (const [f, names] of byFolder(keys)) {
+    const r = await post(path, {folder: f, names, ...extra});
+    for (const k in r) if (typeof r[k] === 'number') sum[k] = (sum[k] || 0) + r[k];
+  }
+  return sum;
+}
+const scopeFolders = () => (group !== null && groupFolders ? groupFolders : [folder]);
+async function postScope(path, extra) {              // "all deleted" style actions, per folder
+  const sum = {};
+  for (const f of scopeFolders()) {
+    const r = await post(path, {folder: f, ...extra});
+    for (const k in r) if (typeof r[k] === 'number') sum[k] = (sum[k] || 0) + r[k];
+  }
+  return sum;
+}
+// Open a frame from a combined view: switch to its own folder, on the page that holds it.
+async function openInFolder(f, name) {
+  group = null; groupFolders = null; folder = f; selected.clear();
+  renderFolders();
+  await loadFrames({find: name});
+  await openFrame(name);
+}
+const openCard = fr => (group !== null ? openInFolder(fr.folder, fr.name) : openFrame(fr.name));
+// Show every frame under a path (a dataset, train/, yt-frames/ ... or "" for everything).
+async function showGroup(prefix) {
+  if (dirty && cur) await save(true);
+  group = prefix; page = 1; selected.clear();
+  renderFolders();
+  await loadFrames();
+  setView('gallery');
+}
+function renderScope() {
+  const el = $('#gscope');
+  el.hidden = group === null;
+  if (group === null) return;
+  const where = group === '' ? 'all folders' : shownParts(group).join(' ▸ ');
+  const n = (groupFolders || []).length;
+  el.innerHTML = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-images"/></svg>
+    <span>Showing every frame in <b>${esc(where)}</b> · ${n} folder${n === 1 ? '' : 's'}.
+    Open a frame to label it in its own folder.</span>`;
+}
 /* Gallery box filters. SIZE_BANDS keeps the UI values and the query in one place so a new
  * band is one line. Both filters are per BOX and applied together, server side. */
 let fcls = '', fsize = '', unfiltered = {};
 let fcop = 'lt', fw = '', fh = '';               // custom W x H: under / at least, empty = any
 const SIZE_BANDS = {lt10: {szlt: 10}, lt20: {szlt: 20}, ge20: {szge: 20}, ge35: {szge: 35}};
-function framesUrl(p) {
+function framesUrl(p, find) {
   const band = SIZE_BANDS[fsize] || {};
-  return `/api/frames?folder=${encodeURIComponent(folder)}&status=${status_}` +
+  return `/api/frames?folder=${encodeURIComponent(group ?? folder)}&status=${status_}` +
+         (group !== null ? '&group=1' : '') + (find ? `&find=${encodeURIComponent(find)}` : '') +
          `&page=${p}&per=${per}&q=${encodeURIComponent(query)}` +
          (status_ === 'deleted' && wasF ? `&was=${wasF}` : '') +
          (fcls !== '' ? `&cls=${encodeURIComponent(fcls)}` : '') +
@@ -817,14 +916,15 @@ $('#fhelp').onclick  = () => $('#szveil').classList.add('on');
 $('#szclose').onclick = () => $('#szveil').classList.remove('on');
 $('#szveil').onclick = e => { if (e.target.id === 'szveil') e.currentTarget.classList.remove('on'); };
 
-async function loadFrames() {
-  const r = await api(framesUrl(page));
+async function loadFrames(opts = {}) {
+  const r = await api(framesUrl(page, opts.find));
+  groupFolders = r.group_folders || null;
   frames = r.items; counts = r.counts; pages = r.pages; page = r.page;
   unfiltered = r.unfiltered || r.counts;
   total = r.total; pagePer = r.per; wasCounts = r.was_counts || {};
   syncUrl(false);
   fillClassFilter(); syncFilterBar();
-  renderTabs(); renderTrashBar(); renderGrid(); renderPager(); renderFramePager(); renderBatch();
+  renderScope(); renderTabs(); renderTrashBar(); renderGrid(); renderPager(); renderFramePager(); renderBatch();
   // the next page's pictures are fetched while this one is being looked at, so paging forward
   // lands on images the browser already has
   clearTimeout(window._pf); window._pf = setTimeout(prefetchNextPage, 900);
@@ -855,7 +955,7 @@ function renderTrashBar() {
 }
 $('#wasf').onchange = e => { wasF = e.target.value; page = 1; selected.clear(); loadFrames(); };
 $('#t-restore-all').onclick = async () => {
-  const r = await post('/api/untrash', {folder, all_deleted: true, was: wasF, q: query});
+  const r = await postScope('/api/untrash', {all_deleted: true, was: wasF, q: query});
   toast(`${r.restored} frame(s) restored`, 'ok');
   selected.clear();
   await refreshFolderCounts(); await loadFrames();
@@ -867,13 +967,13 @@ async function purge(names, n) {
   const ok = await confirmDialog({
     title: `Delete ${n} frame(s) forever?`,
     body: `<p>This removes the image, its label and any annotated/crops copies from disk.</p>
-           ${names ? `<ul>${names.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+           ${names ? `<ul>${names.slice(0, 8).map(x => `<li>${esc(splitKey(x)[1])}</li>`).join('')}</ul>
            ${names.length > 8 ? `<p class="dim">…and ${names.length - 8} more.</p>` : ''}` : ''}
            <div class="warn">This cannot be undone.</div>`,
     okLabel: 'Delete forever'});
   if (!ok) return;
-  const r = await post('/api/delete', names ? {folder, names}
-                                            : {folder, all_deleted: true, was: wasF, q: query});
+  const r = names ? await postEach('/api/delete', names)
+                  : await postScope('/api/delete', {all_deleted: true, was: wasF, q: query});
   selected.clear();
   toast(`${r.removed} frame(s) deleted forever`, 'ok');
   await refreshFolderCounts(); await loadFrames();
@@ -905,8 +1005,8 @@ function clock(t) {
   return `${d.toLocaleDateString(undefined, {day: 'numeric', month: 'short'})} ${hm}`;
 }
 
-function thumbUrl(name, w) {
-  return `/api/thumb?folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}` +
+function thumbUrl(name, w, fld) {
+  return `/api/thumb?folder=${encodeURIComponent(fld ?? folder)}&name=${encodeURIComponent(name)}` +
          `&w=${w || (gridMode === 'list' ? 200 : 320)}`;
 }
 
@@ -930,9 +1030,9 @@ function renderGrid() {
   const card = f => {
     const gone = f.status === 'deleted';
     return `
-    <div class="card${gone ? ' deleted' : ''}${selected.has(f.name) ? ' sel' : ''}" data-n="${esc(f.name)}">
-      <div class="cbox"><input type="checkbox" ${selected.has(f.name) ? 'checked' : ''}></div>
-      <div class="ci"><img loading="lazy" decoding="async" src="${thumbUrl(f.name)}" alt=""></div>
+    <div class="card${gone ? ' deleted' : ''}${selected.has(fkey(f)) ? ' sel' : ''}" data-k="${esc(fkey(f))}">
+      <div class="cbox"><input type="checkbox" ${selected.has(fkey(f)) ? 'checked' : ''}></div>
+      <div class="ci"><img loading="lazy" decoding="async" src="${thumbUrl(f.name, undefined, f.folder)}" alt=""></div>
       <div class="cm">
         <span class="dot ${f.status}" title="${gone ? 'deleted - was ' + f.was : f.status}"></span>
         <span class="cn" title="${esc(f.name)}">${esc(f.name)}</span>
@@ -940,6 +1040,7 @@ function renderGrid() {
         <span class="lst ${f.status}">${STATUS_LABEL[f.status] || f.status}</span>
         <span class="lbx">${f.boxes ? `${f.boxes} box${f.boxes === 1 ? '' : 'es'}` : '—'}</span>
       </div>
+      ${group !== null ? `<div class="cfold" title="${esc(f.folder)}">${esc(shownParts(f.folder).slice(-2).join('/'))}</div>` : ''}
       <div class="cc">${gone
         ? `<span class="mini gone" title="Deleted at ${clock(f.deleted_at)}">was ${f.was} · ${clock(f.deleted_at)}</span>` : ''}${
         classChips(f.classes)}${
@@ -956,7 +1057,7 @@ function renderGrid() {
       groups[groups.length - 1].items.push(f);
     }
     $('#grid').innerHTML = groups.map(g => {
-      const all = g.items.every(f => selected.has(f.name));
+      const all = g.items.every(f => selected.has(fkey(f)));
       return `<div class="ghead" data-k="${g.k}">
           <label class="selall"><input type="checkbox"${all ? ' checked' : ''}>
             <b>${hourLabel(g.t)}</b></label>
@@ -967,7 +1068,7 @@ function renderGrid() {
         </div>` + g.items.map(card).join('');
     }).join('');
     $('#grid').querySelectorAll('.ghead').forEach(h => {
-      const names = groups.find(g => String(g.k) === h.dataset.k).items.map(f => f.name);
+      const names = groups.find(g => String(g.k) === h.dataset.k).items.map(fkey);
       h.querySelector('input').onchange = e => {
         names.forEach(n => e.target.checked ? selected.add(n) : selected.delete(n));
         renderGrid(); renderBatch();
@@ -980,7 +1081,7 @@ function renderGrid() {
   }
 
   $('#grid').querySelectorAll('.card').forEach(el => {
-    const name = el.dataset.n;
+    const name = el.dataset.k;                   // folder + name
     el.querySelector('.cbox').onclick = e => {
       e.stopPropagation();
       selected.has(name) ? selected.delete(name) : selected.add(name);
@@ -989,7 +1090,7 @@ function renderGrid() {
       if (status_ === 'deleted') renderGrid();     // keeps the hour's checkbox in step
       renderBatch();
     };
-    el.onclick = () => openFrame(name);
+    el.onclick = () => { const [fo, nm] = splitKey(name); openCard({folder: fo, name: nm}); };
   });
 }
 
@@ -1053,7 +1154,7 @@ function renderBatch() {
   const n = selected.size;
   $('#batchbar').classList.toggle('hidden', !n);
   $('#nsel').textContent = n;
-  const onPage = frames.filter(f => selected.has(f.name)).length;
+  const onPage = frames.filter(f => selected.has(fkey(f))).length;
   const box = $('#selall');
   box.checked = frames.length > 0 && onPage === frames.length;
   box.indeterminate = onPage > 0 && onPage < frames.length;
@@ -1077,8 +1178,8 @@ $('#per').onchange = () => { per = +$('#per').value; page = 1; loadFrames(); };
 // all. A button that only ever adds cannot express "clear the page again", which is the thing
 // you want straight after selecting it by mistake.
 $('#selall').onchange = e => {
-  if (e.target.checked) frames.forEach(f => selected.add(f.name));
-  else frames.forEach(f => selected.delete(f.name));
+  if (e.target.checked) frames.forEach(f => selected.add(fkey(f)));
+  else frames.forEach(f => selected.delete(fkey(f)));
   renderGrid(); renderBatch();
 };
 $('#b-none').onclick = () => { selected.clear(); renderGrid(); renderBatch(); };
@@ -1092,11 +1193,11 @@ function setMode(m) {
 }
 $('#v-grid').onclick = () => { setMode('grid'); };
 $('#v-list').onclick = () => { setMode('list'); };
-$('#annotate-first').onclick = () => frames.length && openFrame(frames[0].name);
+$('#annotate-first').onclick = () => frames.length && openCard(frames[0]);
 
 async function batch(status, label) {
   const names = Array.from(selected);
-  await post('/api/status', {folder, names, status});
+  await postEach('/api/status', names, {status});
   selected.clear();
   toast(`${names.length} frame(s) ${label}`, 'ok');
   await refreshFolderCounts();
@@ -1117,7 +1218,7 @@ $('#b-clear').onclick = async () => {
 $('#b-del').onclick = async () => {
   const names = Array.from(selected);
   let r;
-  try { r = await post('/api/trash', {folder, names}); }
+  try { r = await postEach('/api/trash', names); }
   catch (e) { toast('Delete failed: ' + e.message, 'err'); return; }
   selected.clear();
   toast(`${r.moved} frame(s) moved to Deleted`, 'ok');
@@ -1126,7 +1227,7 @@ $('#b-del').onclick = async () => {
 };
 async function restoreNames(names) {
   let r;
-  try { r = await post('/api/untrash', {folder, names}); }
+  try { r = await postEach('/api/untrash', names); }
   catch (e) { toast('Restore failed: ' + e.message, 'err'); return; }
   names.forEach(n => selected.delete(n));
   toast(`${r.restored} frame(s) restored`, 'ok');
@@ -2141,7 +2242,19 @@ function copyKeys(e) {
 $('#copylb').onclick = () => $('#copy-pop').hidden ? openCopyPick() : closeCopyPick();
 document.addEventListener('mousedown', e => { if (!e.target.closest('.copypick')) closeCopyPick(); }, true);
 
-async function save(quiet) {
+// Does this frame still belong to the tab being reviewed?
+const belongsHere = f => status_ === 'all' || f.status === status_;
+// The frame after the open one in the list, by name - so "open the next one" still finds it
+// when other frames drop out of the list in the meantime.
+const nextNameOf = name => {
+  const i = frames.findIndex(x => x.name === name);
+  return i >= 0 ? (frames[i + 1] || {}).name || null : null;
+};
+
+// quiet: no toast (saving on the way to another frame). follow: when the save takes the frame
+// out of this tab, open the one after it - for an explicit save (S); a save made while moving
+// on already has its destination.
+async function save(quiet, follow = !quiet) {
   if (!cur) return;
   const payload = boxes.map(b => ({x0: b[0], y0: b[1], x1: b[2], y1: b[3], cls: b[4]}));
   try {
@@ -2151,9 +2264,23 @@ async function save(quiet) {
     const f = frames.find(x => x.name === cur);
     if (f) {
       f.boxes = r.boxes;
-      // a deleted frame stays deleted; what changes is the state a restore brings back
-      f[f.status === 'deleted' ? 'was' : 'status'] = r.boxes ? 'annotated' : 'null';
+      // a deleted frame stays deleted and a rejected one stays rejected: saving changes labels,
+      // and for a deleted frame the state a restore brings back
+      if (f.status === 'deleted') f.was = r.boxes ? 'annotated' : 'null';
+      else if (f.status !== 'rejected') f.status = r.boxes ? 'annotated' : 'null';
       f.classes = Array.from(new Set(boxes.map(b => b[4]))).sort((a, b) => a - b);
+      if (!belongsHere(f)) {
+        // e.g. a Null frame that now has boxes is annotated: it leaves the Null list now,
+        // not at some later reload where a whole run of frames would vanish at once
+        const idx = frames.indexOf(f), after = (frames[idx + 1] || {}).name || null;
+        frames.splice(idx, 1);
+        total = Math.max(0, total - 1);
+        renderFrameList();
+        if (!quiet) toast(r.boxes ? `Saved ${r.boxes} box(es) — no longer ${STATUS_LABEL[status_] || status_}` : 'Saved as null', 'ok');
+        if (follow && f.name === cur) await followTab(f.name, idx, after);
+        refreshFolderCounts().catch(() => {});
+        return;
+      }
       renderFrameList();
     }
     if (!quiet) toast(r.boxes ? `Saved ${r.boxes} box(es)` : 'Saved as null', 'ok');
@@ -2282,8 +2409,27 @@ $('#enh').onclick = () => {
   next.onload = () => { img = next; render(); };
   next.src = imgUrl(cur);
 };
+/* After an action that can take the open frame out of the tab being reviewed (Reject in the
+ * Null tab, Mark null in Unassigned, Reject on a Deleted frame...), re-read the list. If the
+ * frame has left, the one that took its place opens - reviewing a tab means working through
+ * it. A frame that still belongs (Mark null inside Rejected or Deleted) just stays. */
+async function followTab(name, i, nextName) {
+  if (status_ === 'all') return;
+  await loadFrames();
+  if (frames.some(f => f.name === name)) { renderFrameList(); return; }
+  if (!frames.length) { setView('gallery'); toast('Nothing left in this tab'); return; }
+  // the frame that came after it, by name; only if that one has gone too, the same position
+  const want = nextName && frames.find(f => f.name === nextName);
+  await openFrame(want ? want.name : frames[Math.min(Math.max(i, 0), frames.length - 1)].name, true);
+}
+
 $('#blank').onclick = async () => {
-  remember(); boxes = []; sel = -1; dirty = true; renderBoxes(); render(); await save();
+  if (!cur) return;
+  const name = cur, i = frames.findIndex(f => f.name === name), after = nextNameOf(name);
+  remember(); boxes = []; sel = -1; dirty = true; renderBoxes(); render();
+  await save(false, false);
+  refreshFolderCounts().catch(() => {});
+  await followTab(name, i, after);
 };
 // Icon-only toolbar buttons: the label lives in data-tip (shown on hover and focus) and in
 // aria-label (read by screen readers); both change together.
@@ -2299,16 +2445,32 @@ function showRejected(on) {
   setTip('#reject', on ? 'Rejected · click to un-reject · R' : 'Reject this frame · R');
 }
 $('#reject').onclick = async () => {
+  if (!cur || copyPending()) return;
+  const name = cur, i = frames.findIndex(x => x.name === name), after = nextNameOf(name);
   const on = $('#reject').classList.contains('on');
-  await post('/api/status', {folder, names: [cur], status: on ? 'unrejected' : 'rejected'});
-  showRejected(!on);
-  const f = frames.find(x => x.name === cur);
-  if (f) {
-    f[f.status === 'deleted' ? 'was' : 'status'] =
-      on ? (f.boxes ? 'annotated' : 'unassigned') : 'rejected';
-    renderFrameList();
+  const gone = $('#del').classList.contains('restore');        // the open frame is deleted
+  if (dirty) await save(true, false);
+  const f = frames.find(x => x.name === name);
+  if (gone && !on) {
+    // Rejecting a deleted frame moves it from Deleted to Rejected in one step: restored from
+    // the bin, then rejected - otherwise it would sit in both.
+    await post('/api/untrash', {folder, names: [name]});
+    await post('/api/status', {folder, names: [name], status: 'rejected'});
+    showDeleted(false); showRejected(true);
+    if (f) f.status = 'rejected';
+    toast('Moved from Deleted to Rejected', 'ok');
+  } else {
+    await post('/api/status', {folder, names: [name], status: on ? 'unrejected' : 'rejected'});
+    showRejected(!on);
+    if (f) {
+      f[f.status === 'deleted' ? 'was' : 'status'] =
+        on ? (f.boxes ? 'annotated' : 'unassigned') : 'rejected';
+    }
+    toast(on ? 'Un-rejected' : 'Rejected', 'ok');
   }
-  toast(on ? 'Un-rejected' : 'Rejected', 'ok');
+  renderFrameList();
+  refreshFolderCounts().catch(() => {});
+  await followTab(name, i, after);
 };
 
 // On a deleted frame the Delete button becomes Restore.
@@ -2332,9 +2494,11 @@ async function moveCurrent(trash) {
   }
   stepping = true;
   let next = null;
+  // which frame comes next is decided BEFORE anything changes the list
+  const i0 = frames.findIndex(x => x.name === name), after = nextNameOf(name);
   try {
-    if (dirty) await save(true);
-    const i = frames.findIndex(x => x.name === name);
+    if (dirty) await save(true, false);
+    const i = i0;
     await post(trash ? '/api/trash' : '/api/untrash', {folder, names: [name]});
     toast(trash ? `${name} moved to Deleted` : `${name} restored`, 'ok');
     refreshFolderCounts().catch(() => {});
@@ -2347,12 +2511,11 @@ async function moveCurrent(trash) {
       renderFrameList(); showDeleted(trash);
       if (trash) next = 'step';
     } else {
-      // it has left this tab: reload the page, and the frame after it slides into its place
-      const before = page;
+      // it has left this tab: reload the list and open the frame that came after it, by name
       await loadFrames();
       if (!frames.length) { setView('gallery'); return; }
-      const j = page !== before ? frames.length - 1 : Math.min(Math.max(i, 0), frames.length - 1);
-      next = frames[j].name;
+      const want = after && frames.find(x => x.name === after);
+      next = want ? want.name : frames[Math.min(Math.max(i, 0), frames.length - 1)].name;
     }
   } catch (e) {
     toast((trash ? 'Delete' : 'Restore') + ' failed: ' + e.message, 'err');
@@ -2525,7 +2688,7 @@ window.addEventListener('beforeunload', e => {
 function prefetchNextPage() {
   if (page >= pages) return;
   api(framesUrl(page + 1))
-    .then(r => r.items.slice(0, 24).forEach(f => { new Image().src = thumbUrl(f.name); }))
+    .then(r => r.items.slice(0, 24).forEach(f => { new Image().src = thumbUrl(f.name, undefined, f.folder); }))
     .catch(() => {});
 }
 

@@ -819,3 +819,39 @@ kbd{font-family:var(--mono);font-size:11px;background:var(--panel2);border:1px s
 
 /* frame list: a touch more air, a calmer hover */
 .fr{padding:7px 12px;transition:background .1s}
+
+/* ---------------------------------------------- combined views + folder/frame counts */
+/* two counts that must never be mistaken for each other: folders (grey, folder icon) and
+   frames (ink, picture icon) */
+.fgcounts{display:inline-flex;align-items:center;gap:4px;flex:none}
+.fgh .fgcounts{grid-column:3;grid-row:1}
+.fgc,.fgf{display:inline-flex;align-items:center;gap:3px;font-family:var(--mono);font-size:10.5px;
+  font-weight:500;border-radius:999px;padding:1px 7px 1px 5px;line-height:17px}
+.fgc{background:var(--raise);color:var(--muted)}
+.fgf{background:#e9eef7;color:#2f4f86}
+.fgc .ic,.fgf .ic{width:11px;height:11px;stroke-width:2.2}
+.fg.here > .fgh .fgf{background:#f7e3a0;color:#6b5500}
+.fgall{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;
+  border:1px solid transparent;border-radius:6px;background:none;color:var(--dim);cursor:pointer;padding:0}
+.fgall .ic{width:13px;height:13px}
+.fgall:hover{background:var(--panel);border-color:var(--line2);color:var(--fg)}
+.fg.viewing > .fgh{box-shadow:inset 4px 0 0 #3c5a8a;background:#eef2f8}
+.fg.viewing > .fgh .fgall{background:#3c5a8a;color:#fff}
+/* "All folders": the root of every combined view */
+.foall-row{display:flex;align-items:center;gap:8px;padding:10px 12px 10px 14px;cursor:pointer;
+  border-bottom:1px solid var(--line);font-size:13px;font-weight:650}
+.foall-row .ic{width:15px;height:15px}
+.foall-row .fon{flex:1}
+.foall-row:hover{background:var(--panel2)}
+.foall-row.on{background:#eef2f8;box-shadow:inset 4px 0 0 #3c5a8a}
+/* the gallery says what it is showing when it mixes folders */
+.gscope{display:flex;align-items:center;gap:9px;padding:8px 16px;background:#eef2f8;
+  border-bottom:1px solid #d5deec;color:#2f4f86;font-size:12.5px}
+.gscope[hidden]{display:none}
+.gscope .ic{width:16px;height:16px;flex:none}
+.cfold{padding:0 9px 3px;font-family:var(--mono);font-size:10.5px;color:#3c5a8a;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+#grid.list .cfold{padding:0;flex:0 1 220px}
+
+/* the toolbar sits above the picture area, so its tooltips are never drawn under the image */
+#bar{position:relative;z-index:25}
