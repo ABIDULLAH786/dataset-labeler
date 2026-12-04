@@ -924,3 +924,14 @@ kbd{font-family:var(--mono);font-size:11px;background:var(--panel2);border:1px s
 .vdock #viewbar{display:none;position:absolute;left:0;bottom:auto;transform:none;white-space:nowrap}
 .vdock.open #viewbar{display:flex}
 @media (prefers-reduced-motion:reduce){.vfab{transition:none}}
+
+/* AI assist: candidate order */
+.csort{display:flex;flex-direction:column;gap:6px;padding:0 12px 9px;border-bottom:1px solid var(--line)}
+.csort .seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px}
+.csort .seg button{flex:1;border:0;background:none;padding:5px 4px;border-radius:6px;font:inherit;font-size:11.5px;
+  font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap}
+.csort .seg button:hover{color:var(--fg)}
+.csort .seg button.on{background:var(--panel,#fff);color:var(--fg);box-shadow:0 1px 2px rgba(20,30,50,.14)}
+.csort .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.csort #candprio{width:100%;box-sizing:border-box;font-family:var(--mono);font-size:11.5px;padding:6px 9px}
+.csort #candprio[hidden]{display:none}

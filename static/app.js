@@ -1315,6 +1315,7 @@ async function openFrame(name, skipSave) {
   $('#pos').title = i >= 0 ? `Frame ${overall} of ${total} in this list · ${i + 1} of ${frames.length} on page ${page} of ${pages}` : '';
   $('#progbar').style.width = i >= 0 && total ? `${(overall / total) * 100}%` : '0';
   $('#cands').innerHTML = '<div class="empty">Press <b>A</b> to run the detectors.</div>';
+  $('#ccount').textContent = '';
   renderBoxes();
   img = new Image();
   img.onload = () => { if (seq === openSeq) { fitView(); render(); syncZoom(); } };
@@ -2056,7 +2057,53 @@ function candRelation(c) {
 const boxSize = b => `${Math.round(b[2] - b[0])}×${Math.round(b[3] - b[1])}`;
 const boxArea = b => (b[2] - b[0]) * (b[3] - b[1]);
 
+/* Candidate order - the user's choice, kept in this browser:
+ *   name  - class (or finder, for unnamed finds) A→Z, best score first within a name. Default.
+ *   score - best first.   size - largest box first.
+ *   mine  - the names typed in #candprio first, in that order; a name matches a class
+ *           (drone, bird…) or a finder (model, coco, motion, dark, bright). The rest follow A→Z. */
+let candSort = localStorage.getItem('dl-candsort') || 'name';
+let candPrio = localStorage.getItem('dl-candprio') ?? 'drone, bird, motion';
+const candName = c => (c.label || c.src || '').toLowerCase();
+function sortCands() {
+  if (!cands.length) return;
+  const hi = cands[candHi];
+  const prio = candPrio.split(',').map(t => t.trim().toLowerCase()).filter(Boolean);
+  const rank = c => { const i = prio.findIndex(t => t === candName(c) || t === c.src); return i < 0 ? prio.length : i; };
+  const byName = (a, b) => candName(a).localeCompare(candName(b));
+  const byScore = (a, b) => b.score - a.score;
+  const cmp = {
+    name: (a, b) => byName(a, b) || byScore(a, b),
+    score: (a, b) => byScore(a, b) || byName(a, b),
+    size: (a, b) => boxArea(b.box) - boxArea(a.box) || byScore(a, b),
+    mine: (a, b) => rank(a) - rank(b) || byName(a, b) || byScore(a, b),
+  }[candSort] || ((a, b) => byName(a, b) || byScore(a, b));
+  cands.sort(cmp);
+  candHi = hi ? cands.indexOf(hi) : -1;
+}
+function renderCandSort() {
+  $('#candsort').querySelectorAll('button').forEach(b => {
+    const on = b.dataset.s === candSort;
+    b.classList.toggle('on', on); b.setAttribute('aria-checked', on);
+  });
+  $('#candprio').hidden = candSort !== 'mine';
+  $('#candprio').value = candPrio;
+}
+$('#candsort').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  candSort = b.dataset.s; localStorage.setItem('dl-candsort', candSort);
+  renderCandSort(); sortCands(); renderCands(); render();
+  if (candSort === 'mine') $('#candprio').focus();
+});
+$('#candprio').addEventListener('input', e => {
+  candPrio = e.target.value; localStorage.setItem('dl-candprio', candPrio);
+  sortCands(); renderCands(); render();
+});
+$('#candprio').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); });
+renderCandSort();
+
 function renderCands() {
+  $('#ccount').textContent = cands.length || '';
   $('#cands').innerHTML = cands.length ? cands.map((c, i) => {
     const r = candRelation(c);
     let tip = 'Click to add as a new box', tag = '';
@@ -2413,7 +2460,7 @@ async function runAI() {
     const r = await post('/api/ai', {folder, name: cur, use: aiUse});
     if (cocoFirst) api('/api/state').then(s => { aiSources = s.sources || aiSources; renderAiSources(); }).catch(() => {});
     cands = r.candidates; candHi = -1;
-    renderCands(); render();
+    sortCands(); renderCands(); render();
     (r.notes || []).forEach(n => toast(n, 'err'));
     if (!cands.length) toast('Nothing proposed on this frame', 'err');
   } catch (e) { toast('AI assist failed: ' + e.message, 'err'); }

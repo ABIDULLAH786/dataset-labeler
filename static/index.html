@@ -282,7 +282,18 @@
     <h2 class="ph">Boxes <span class="n" id="bcount"></span></h2>
     <div id="boxwarn" class="boxwarn"></div>
     <div id="boxes"></div>
-    <h2 class="ph">Assisted candidates</h2>
+    <h2 class="ph">Assisted candidates <span class="n" id="ccount"></span></h2>
+    <div class="csort">
+      <div class="seg" id="candsort" role="radiogroup" aria-label="Order candidates by">
+        <button data-s="name" role="radio" data-tip="By class or finder name, A→Z; best score first within each">Name</button>
+        <button data-s="score" role="radio" data-tip="Highest score first">Score</button>
+        <button data-s="size" role="radio" data-tip="Largest box first">Size</button>
+        <button data-s="mine" role="radio" class="tipr" data-tip="Your own order, set below">My order</button>
+      </div>
+      <input id="candprio" class="inp" spellcheck="false" autocomplete="off"
+             placeholder="e.g. drone, bird, motion"
+             title="Names in the order you want them on top: classes (drone, bird…) or finders (model, coco, motion, dark, bright). Anything not listed follows, A→Z.">
+    </div>
     <div id="cands"><div class="empty">Press <b>A</b> to run the detectors.</div></div>
   </div>
 </section>

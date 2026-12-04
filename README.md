@@ -39,6 +39,11 @@ local z-score, and lists what each found. They are suggestions to accept or igno
 never trusted on its own — it is usually the model being retrained, which is why the frames need
 labelling in the first place.
 
+The list is ordered by name (A→Z, best score first within a name) unless you pick another order
+above it: **Score**, **Size**, or **My order** — type the names you care about, e.g.
+`drone, bird, motion`, and those come first in that order. A name matches a class or a finder
+(`model`, `coco`, `motion`, `dark`, `bright`). The choice is remembered in the browser.
+
 ## Requirements
 
 | | |
