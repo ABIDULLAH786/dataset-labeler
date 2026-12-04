@@ -908,3 +908,19 @@ kbd{font-family:var(--mono);font-size:11px;background:var(--panel2);border:1px s
 .m-pos{position:absolute;left:12px;bottom:12px;padding:4px 9px;border-radius:6px;background:rgba(27,34,48,.82);
   color:#fff;font-family:var(--mono);font-size:11.5px;pointer-events:none;white-space:pre}
 .m-pos[hidden]{display:none}
+
+/* ---------------------------------------------- the view tools behind one round button */
+.vdock{position:absolute;z-index:6;width:44px;height:44px}
+.vfab{width:44px;height:44px;border-radius:50%;border:1px solid var(--line2);background:rgba(255,255,255,.92);
+  color:#3a4556;display:flex;align-items:center;justify-content:center;cursor:grab;padding:0;
+  box-shadow:0 6px 18px rgba(20,30,45,.20);opacity:.6;transition:opacity .15s,box-shadow .15s,background .15s;
+  touch-action:none}
+.vfab .ic{width:20px;height:20px}
+.vfab:hover,.vdock.open .vfab,.vfab:focus-visible{opacity:1}
+.vfab:focus-visible{outline:2px solid var(--accent-edge);outline-offset:2px}
+.vdock.open .vfab{background:var(--accent);border-color:var(--accent-edge);color:var(--accent-ink)}
+.vdock.dragging .vfab{cursor:grabbing;opacity:1;box-shadow:0 10px 26px rgba(20,30,45,.3)}
+/* the bar itself: hidden until opened, then placed beside the button by the script */
+.vdock #viewbar{display:none;position:absolute;left:0;bottom:auto;transform:none;white-space:nowrap}
+.vdock.open #viewbar{display:flex}
+@media (prefers-reduced-motion:reduce){.vfab{transition:none}}

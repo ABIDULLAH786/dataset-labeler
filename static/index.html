@@ -26,6 +26,7 @@
 <g id="i-copy"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></g>
 <g id="i-images"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></g>
 <g id="i-ruler"><path d="M3 17.5 17.5 3 21 6.5 6.5 21z"/><path d="M7 13.5l1.5 1.5M9.5 11l2.5 2.5M12 8.5l1.5 1.5M14.5 6l2.5 2.5"/></g>
+<g id="i-sliders"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></g>
 <g id="i-info"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6h.01"/></g>
 <g id="i-grid"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></g>
 <g id="i-list"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></g>
@@ -241,6 +242,9 @@
       <div id="loupe"><canvas id="lp" width="210" height="210"></canvas></div>
       <div id="copybar" class="copybar" role="status" aria-live="polite" hidden><span class="cbt"></span><button class="btn pri sm" id="copykeep" type="button">Keep <kbd>Enter</kbd></button><button class="btn sm" id="copyundo" type="button">Undo <kbd>Esc</kbd></button></div>
       <div id="peeknote" aria-live="polite">Labels hidden · release <kbd>Shift</kbd></div>
+      <div id="vdock" class="vdock">
+      <button id="vfab" class="vfab" type="button" aria-expanded="false" aria-controls="viewbar"
+              title="View tools — click to open, drag to move it out of the way"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sliders"/></svg></button>
       <div id="viewbar">
         <button id="t-draw" class="on" title="Box tool: drag to draw a box (B)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-box"/></svg></button>
         <button id="t-pan" title="Pan tool: drag to move around the image (H, or hold Ctrl)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-hand"/></svg></button>
@@ -264,6 +268,7 @@
         </select>
         <button id="guide" title="How to decide: what to box, what to reject (G)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-info"/></svg></button>
         <button id="keys" title="Keyboard shortcuts (?)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+      </div>
       </div>
     </div>
   </div>

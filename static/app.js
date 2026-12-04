@@ -1566,7 +1566,7 @@ const stage = $('#stage');
 // The view bar and the loupe live inside #stage so they float over the picture. That also
 // means their clicks arrive at the drawing handler, which is why pressing Contrast left a
 // small box behind every time. Anything that starts on a control is not a drawing gesture.
-const onChrome = e => !!(e.target.closest && e.target.closest('#viewbar, #boxmenu'));
+const onChrome = e => !!(e.target.closest && e.target.closest('#viewbar, #boxmenu, #vdock'));
 
 // Two tools: 'draw' makes boxes, 'pan' moves the view. Holding Ctrl or Space pans with either
 // one, and the middle button always pans.
@@ -2600,6 +2600,74 @@ function setLoupePct(p) {
 $('#loupepct').value = String(loupePct);
 $('#loupepct').onchange = e => { setLoupePct(+e.target.value); e.target.blur(); };
 
+/* ---- the view tools as a floating round button
+ * On large frames a bar along the bottom of the picture covered part of it. The tools now live
+ * behind one round button: click to open them, drag it anywhere over the picture. It starts in
+ * the bottom-right corner; where you leave it is remembered (as a share of the picture area, so
+ * it survives a window resize). The bar opens towards whichever side has room. */
+const vdock = $('#vdock'), vfab = $('#vfab'), vbar = $('#viewbar');
+let vdockPos = (() => { try { return JSON.parse(localStorage.getItem('dl-vdock')) || null; } catch { return null; } })();
+const VMARGIN = 14;
+function placeDock() {
+  const st = $('#stage'), W = st.clientWidth, H = st.clientHeight, S = vfab.offsetWidth || 44;
+  let x, y;
+  if (vdockPos) { x = vdockPos.fx * W; y = vdockPos.fy * H; }
+  else { x = W - S - VMARGIN; y = H - S - VMARGIN; }        // bottom-right to begin with
+  x = Math.max(VMARGIN, Math.min(x, W - S - VMARGIN));
+  y = Math.max(VMARGIN, Math.min(y, H - S - VMARGIN));
+  vdock.style.left = x + 'px'; vdock.style.top = y + 'px';
+  if (vdock.classList.contains('open')) placeBar();
+}
+function placeBar() {
+  // open towards the roomier side, both ways, so the bar never runs off the picture
+  const st = $('#stage'), W = st.clientWidth, H = st.clientHeight;
+  const x = parseFloat(vdock.style.left), y = parseFloat(vdock.style.top), S = vfab.offsetWidth;
+  const right = x + S / 2 > W / 2, below = y + S / 2 < H / 2;
+  vbar.style.left = right ? 'auto' : '0'; vbar.style.right = right ? '0' : 'auto';
+  vbar.style.top = below ? `${S + 8}px` : 'auto'; vbar.style.bottom = below ? 'auto' : `${S + 8}px`;
+  // a bar wider than the room left of/right of the button slides back inside the picture
+  vbar.style.transform = '';
+  const r = vbar.getBoundingClientRect(), sr = st.getBoundingClientRect();
+  let dx = 0;
+  if (r.left < sr.left + 6) dx = sr.left + 6 - r.left;
+  if (r.right > sr.right - 6) dx = sr.right - 6 - r.right;
+  if (dx) vbar.style.transform = `translateX(${dx}px)`;
+}
+function setDock(open) {
+  vdock.classList.toggle('open', open);
+  vfab.setAttribute('aria-expanded', String(open));
+  if (open) placeBar();
+}
+let vdrag = null;
+vfab.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  vdrag = {x: e.clientX, y: e.clientY, l: parseFloat(vdock.style.left), t: parseFloat(vdock.style.top), moved: false};
+  vfab.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+vfab.addEventListener('pointermove', e => {
+  if (!vdrag) return;
+  const dx = e.clientX - vdrag.x, dy = e.clientY - vdrag.y;
+  if (!vdrag.moved && Math.hypot(dx, dy) < 4) return;       // a click, not a drag, so far
+  vdrag.moved = true; vdock.classList.add('dragging');
+  const st = $('#stage'), W = st.clientWidth, H = st.clientHeight;
+  vdockPos = {fx: (vdrag.l + dx) / W, fy: (vdrag.t + dy) / H};
+  placeDock();
+});
+vfab.addEventListener('pointerup', () => {
+  if (!vdrag) return;
+  const moved = vdrag.moved;
+  vdrag = null; vdock.classList.remove('dragging');
+  if (moved) { try { localStorage.setItem('dl-vdock', JSON.stringify(vdockPos)); } catch {} }
+  else setDock(!vdock.classList.contains('open'));
+});
+vfab.addEventListener('dblclick', () => {                    // double-click: back to the corner
+  vdockPos = null; try { localStorage.removeItem('dl-vdock'); } catch {}
+  placeDock();
+});
+new ResizeObserver(placeDock).observe($('#stage'));
+placeDock();
+
 $('#keys').onclick = () => $('#keysveil').classList.add('on');
 $('#keysclose').onclick = () => $('#keysveil').classList.remove('on');
 $('#keysveil').onclick = e => { if (e.target.id === 'keysveil') e.currentTarget.classList.remove('on'); };
@@ -2688,6 +2756,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (k === 'f' || k === 'F') { fitView(); render(); syncZoom(); return; }
+  if (k === 'Escape' && vdock.classList.contains('open')) { setDock(false); return; }
   if (k === 'Escape') { sel = -1; cands = []; renderBoxes(); renderCands(); render(); return; }
   if ((k === 'Delete' || k === 'Backspace') && sel >= 0) {
     e.preventDefault();
