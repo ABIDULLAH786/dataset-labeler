@@ -2721,13 +2721,10 @@ document.addEventListener('keydown', e => {
   // ran 20 frames past in under a second - frames that were then never looked at.
   if (k === 'ArrowRight' || k === 'd' || k === 'D') { if (!e.repeat) step(1); return; }
   if (k === 'ArrowLeft') { if (!e.repeat) step(-1); return; }
-  if (k === 'ArrowUp' || k === 'ArrowDown') {
-    e.preventDefault();
-    if (e.repeat) return;                        // holding it must not spin through classes
-    const d = k === 'ArrowDown' ? 1 : -1;
-    setActiveClass((activeClass + d + classes.length) % classes.length, 'key');
-    return;
-  }
+  // Up and down do nothing here. They used to cycle the class - and with a box selected,
+  // change that box's class - so one stray press changed a label without anyone noticing.
+  // Classes are picked deliberately: 2-9, C (the picker), the header or the class list.
+  if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); return; }
   if (k >= '2' && k <= '9') {                    // 2..9 pick a class directly
     const i = +k - 2;
     if (i < classes.length) setActiveClass(i, 'key');
