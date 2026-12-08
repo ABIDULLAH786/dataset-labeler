@@ -147,9 +147,22 @@
         <button id="searchclr" class="clrx" hidden title="Clear the filename filter (Esc)"
                 aria-label="Clear the filename filter">&times;</button>
       </div>
-      <select id="fcls" class="inp narrow" title="Show only frames holding a box of this class">
-        <option value="">any class</option>
-      </select>
+      <div class="clspick" id="clspick">
+        <button id="fcls" class="inp narrow" type="button" aria-haspopup="true" aria-expanded="false"
+                title="Show only frames holding a box of the ticked classes"><span id="fclsl">any class</span>
+          <svg class="chev" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4"/></svg></button>
+        <div id="fclsmenu" class="clsmenu" hidden role="group" aria-label="Classes to show">
+          <label class="cm-all"><input type="checkbox" id="fclsall"> <span>All classes</span></label>
+          <div id="fclslist"></div>
+          <div class="cm-mode" id="fclsmode" hidden>
+            <span>Frame has</span>
+            <div class="seg">
+              <button type="button" data-m="any" title="Frames with a box of at least one ticked class">any of them</button>
+              <button type="button" data-m="all" title="Only frames with boxes of every ticked class">all of them</button>
+            </div>
+          </div>
+        </div>
+      </div>
       <select id="fsize" class="inp" title="Box size filter">
         <option value="">any size</option>
         <option value="lt20">under 20 px — below the cliff</option>

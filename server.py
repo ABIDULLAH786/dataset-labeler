@@ -906,7 +906,7 @@ def set_classes(req: ClassReq):
 
 @app.get("/api/frames")
 def frames(folder: str, status: str = "all", page: int = 1, per: int = 60, q: str = "",
-           was: str = "", cls: str = "", szlt: float = 0, szge: float = 0,
+           was: str = "", cls: str = "", clsall: int = 0, szlt: float = 0, szge: float = 0,
            wlt: float = 0, hlt: float = 0, wge: float = 0, hge: float = 0,
            group: int = 0, find: str = ""):
     """
@@ -952,12 +952,13 @@ def frames(folder: str, status: str = "all", page: int = 1, per: int = 60, q: st
         unfiltered[st] += 1
         unfiltered["all"] += 1
         if sized:
-            hit = [p for c, p, bw, bh in bpx
+            hit = {c for c, p, bw, bh in bpx
                    if (not want or c in want)
                    and (szlt <= 0 or p < szlt) and (szge <= 0 or p >= szge)
                    and (wlt <= 0 or bw < wlt) and (hlt <= 0 or bh < hlt)
-                   and (wge <= 0 or bw >= wge) and (hge <= 0 or bh >= hge)]
-            if not hit:
+                   and (wge <= 0 or bw >= wge) and (hge <= 0 or bh >= hge)}
+            # several classes ticked: any of them by default; clsall=1 wants every one
+            if not hit or (clsall and want - hit):
                 continue
         counts[st] += 1
         counts["all"] += 1

@@ -825,7 +825,8 @@ function renderScope() {
 }
 /* Gallery box filters. SIZE_BANDS keeps the UI values and the query in one place so a new
  * band is one line. Both filters are per BOX and applied together, server side. */
-let fcls = '', fsize = '', unfiltered = {};
+let fcls = '', fsize = '', unfiltered = {};   // fcls: ticked class ids, comma-separated; '' = every class
+let fclsAll = false, fclsNone = false;   // fclsNone: 'All' unticked, nothing ticked yet (no filter)                             // several ticked: frame needs all of them, not any
 let fcop = 'lt', fw = '', fh = '';               // custom W x H: under / at least, empty = any
 const SIZE_BANDS = {lt10: {szlt: 10}, lt20: {szlt: 20}, ge20: {szge: 20}, ge35: {szge: 35}};
 function framesUrl(p, find) {
@@ -834,7 +835,7 @@ function framesUrl(p, find) {
          (group !== null ? '&group=1' : '') + (find ? `&find=${encodeURIComponent(find)}` : '') +
          `&page=${p}&per=${per}&q=${encodeURIComponent(query)}` +
          (status_ === 'deleted' && wasF ? `&was=${wasF}` : '') +
-         (fcls !== '' ? `&cls=${encodeURIComponent(fcls)}` : '') +
+         (fcls !== '' ? `&cls=${encodeURIComponent(fcls)}` + (fclsAll && fcls.includes(',') ? '&clsall=1' : '') : '') +
          (band.szlt ? `&szlt=${band.szlt}` : '') +
          (band.szge ? `&szge=${band.szge}` : '') + customQuery();
 }
@@ -864,7 +865,7 @@ function syncFilterBar() {
   const res = $('#fresult');
   res.hidden = !on;
   if (on) {
-    const what = [fcls !== '' ? nameOf(+fcls) : '',
+    const what = [fcls !== '' ? clsWords() : '',
                   fsize === 'custom' ? customWords() : SIZE_WORDS[fsize] || ''].filter(Boolean).join(' · ');
     const of = unfiltered[status_] ?? unfiltered.all ?? 0;
     res.textContent = total ? `${total} of ${of} frames · ${what}` : `No frames match · ${what}`;
@@ -875,14 +876,61 @@ function syncFilterBar() {
   $('#fsize').classList.toggle('active', sizeOn());
 }
 
-function fillClassFilter() {
-  const sel = $('#fcls');
-  sel.innerHTML = '<option value="">any class</option>' +
-    classes.map((c, i) => `<option value="${i}">${esc(c.name ?? c)}</option>`).join('');
-  sel.value = fcls;
+/* Class filter: a tick list, like a spreadsheet's column filter.
+ *   "All classes" ticked  - no class filter (frames without boxes included); every class shows
+ *                           ticked, and unticking one filters to the rest.
+ *   "All classes" unticked - clears every tick, so one class can be picked; with nothing ticked
+ *                           there is no filter yet.
+ * Ticking classes one by one is a real filter, even if every one ends up ticked. Several
+ * ticked: frames holding ANY of them, or - "all of them" - every one. */
+const clsIds = () => fcls === '' ? [] : fcls.split(',').map(Number);
+function clsWords() {
+  const ids = clsIds(), names = ids.map(nameOf);
+  if (ids.length <= 2) return names.join(fclsAll ? ' + ' : ' or ');
+  return `${ids.length} classes (${fclsAll ? 'all' : 'any'})`;
 }
+function fillClassFilter() {
+  const ids = new Set(clsIds());
+  $('#fclslist').innerHTML = classes.map((c, i) =>
+    `<label><input type="checkbox" value="${i}"${(!ids.size && !fclsNone) || ids.has(i) ? ' checked' : ''}>
+       <i class="sw" style="--c:${colorOf(i)}"></i><span>${esc(c.name ?? c)}</span></label>`).join('');
+  const all = $('#fclsall');
+  all.checked = !ids.size && !fclsNone; all.indeterminate = ids.size > 0;
+  $('#fclsmode').hidden = ids.size < 2;
+  $('#fclsmode').querySelectorAll('button').forEach(b =>
+    b.classList.toggle('on', (b.dataset.m === 'all') === fclsAll));
+  const label = !ids.size ? (fclsNone ? 'pick classes…' : 'any class') : ids.size === 1 ? nameOf([...ids][0]) : clsWords();
+  $('#fclsl').textContent = label;
+  $('#fcls').style.setProperty('--c', ids.size === 1 ? colorOf([...ids][0]) : 'transparent');
+}
+function setClassFilter(ids) {
+  ids = [...new Set(ids)].sort((a, b) => a - b);
+  fcls = ids.join(',');
+  if (ids.length) fclsNone = false;
+  page = 1; fillClassFilter(); syncFilterBar(); loadFrames();
+}
+$('#fcls').onclick = () => {
+  const m = $('#fclsmenu'), open = m.hidden;
+  m.hidden = !open; $('#fcls').setAttribute('aria-expanded', open);
+};
+$('#fclslist').addEventListener('change', () =>
+  setClassFilter([...$('#fclslist').querySelectorAll('input:checked')].map(i => +i.value)));
+$('#fclsall').addEventListener('change', e => { fclsNone = !e.target.checked; setClassFilter([]); });
+$('#fclsmode').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  fclsAll = b.dataset.m === 'all'; setClassFilter(clsIds());
+});
+document.addEventListener('mousedown', e => {
+  if (!$('#fclsmenu').hidden && !e.target.closest('#clspick')) {
+    $('#fclsmenu').hidden = true; $('#fcls').setAttribute('aria-expanded', false);
+  }
+}, true);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('#fclsmenu').hidden) {
+    $('#fclsmenu').hidden = true; $('#fcls').setAttribute('aria-expanded', false); $('#fcls').focus();
+  }
+});
 
-$('#fcls').onchange  = e => { fcls  = e.target.value; page = 1; syncFilterBar(); loadFrames(); };
 $('#fsize').onchange = e => {
   fsize = e.target.value; page = 1; syncFilterBar(); loadFrames();
   if (fsize === 'custom') $('#fw').focus();      // straight to typing the width
@@ -901,7 +949,7 @@ for (const id of ['#fw', '#fh']) {
   $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); customChanged(true); } });
 }
 $('#fclear').onclick = () => {
-  fcls = ''; fsize = ''; $('#fcls').value = ''; $('#fsize').value = '';
+  fcls = ''; fclsNone = false; fsize = ''; fillClassFilter(); $('#fsize').value = '';
   fcop = 'lt'; fw = ''; fh = ''; $('#fcop').value = 'lt'; $('#fw').value = ''; $('#fh').value = '';
   page = 1; syncFilterBar(); loadFrames();
 };
@@ -1249,6 +1297,22 @@ function isCheck(f) { return /CHECK/i.test(f.note || ''); }
  * drone frame yellow - so a frame saved under the wrong class stands out in the list without
  * opening it. Several classes: the stripe is split between their colours and every class is
  * named. */
+/* Frame names from one camera share a long prefix (ptz1_9.14_161351_f000…), and on a row
+ * that also carries class tags there is only room for a few characters - the trimmed name
+ * then showed only its tail ("…0s.jpg") and the list looked shuffled. So the list drops the
+ * prefix every frame on the page shares (cut back to a _ - or . so a number stays whole)
+ * and the extension, and shows the part that tells frames apart. The full name stays in
+ * the tooltip and the header. */
+let listCut = 0;
+function sharedPrefix(names) {
+  if (names.length < 2) return 0;
+  let a = names[0], n = a.length;
+  for (const b of names) { let i = 0; while (i < n && a[i] === b[i]) i++; n = i; }
+  while (n > 0 && !/[_\-. ]/.test(a[n - 1])) n--;   // back to the last separator
+  return n;
+}
+const listName = n => n.slice(listCut).replace(/\.[a-z0-9]{2,5}$/i, '') || n;
+
 function frameRow(f) {
   const ids = f.status === 'deleted' ? [] : (f.classes || []);
   const cols = ids.map(colorOf);
@@ -1264,7 +1328,7 @@ function frameRow(f) {
            style="${ids.length ? `--c:${cols[0]};` : ''}${stripe}"
            title="${esc(f.name)}${names.length ? ' — ' + names.join(', ') : ''}">
        <span class="dot ${f.status}"></span>
-       <span class="fn">${esc(f.name)}</span>
+       <span class="fn${listCut ? ' cut' : ''}">${esc(listName(f.name))}</span>
        ${isCheck(f) ? '<span class="chk">!</span>' : ''}
        ${tags}
        <span class="cnt">${f.boxes || ''}</span>
@@ -1273,6 +1337,7 @@ function frameRow(f) {
 
 function renderFrameList() {
   $('#fcount').textContent = frames.length ? `${frames.length}` : '';
+  listCut = sharedPrefix(frames.map(f => f.name));
   $('#frames').innerHTML = frames.map(frameRow).join('');
   $('#frames').querySelectorAll('.fr').forEach(d =>
     d.onclick = () => openFrame(d.dataset.n));

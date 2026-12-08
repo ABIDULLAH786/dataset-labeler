@@ -935,3 +935,35 @@ kbd{font-family:var(--mono);font-size:11px;background:var(--panel2);border:1px s
 .csort .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .csort #candprio{width:100%;box-sizing:border-box;font-family:var(--mono);font-size:11.5px;padding:6px 9px}
 .csort #candprio[hidden]{display:none}
+/* list names with the shared prefix removed start with the distinguishing part: keep the start */
+.fn.cut{direction:ltr}
+/* the frame number wins the space: the class tags shrink first (their colour still tells them apart) */
+.fn.cut{flex:1 0 auto;max-width:62%}
+.fr .ftag{flex:0 1 auto;min-width:18px}
+.fr .cnt{margin-left:auto}
+
+/* class filter: tick list */
+.clspick{position:relative;flex:none}
+#g-bar #fcls{display:inline-flex;align-items:center;gap:8px;width:150px;cursor:pointer;text-align:left;
+  font:inherit;font-size:12.5px;box-shadow:inset 3px 0 0 var(--c,transparent)}
+#fcls #fclsl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fcls .chev{width:10px;height:6px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;opacity:.6}
+#fcls[aria-expanded="true"] .chev{transform:rotate(180deg)}
+.clsmenu{position:absolute;top:calc(100% + 6px);left:0;z-index:40;min-width:220px;max-height:340px;overflow:auto;
+  background:var(--panel);border:1px solid var(--line2);border-radius:10px;padding:6px;
+  box-shadow:0 10px 30px rgba(20,30,45,.16)}
+.clsmenu[hidden]{display:none}
+.clsmenu label{display:flex;align-items:center;gap:9px;padding:7px 8px;border-radius:7px;cursor:pointer;
+  font-size:13px;user-select:none}
+.clsmenu label:hover{background:var(--panel2)}
+.clsmenu input{width:15px;height:15px;margin:0;accent-color:var(--accent-edge);cursor:pointer}
+.clsmenu .cm-all{font-weight:650;border-bottom:1px solid var(--line);border-radius:7px 7px 0 0;margin-bottom:4px}
+.clsmenu .sw{width:11px;height:11px;border-radius:3px;background:var(--c);flex:none}
+.cm-mode{border-top:1px solid var(--line);margin-top:4px;padding:8px 6px 3px;display:flex;align-items:center;
+  gap:8px;font-size:12px;color:var(--muted)}
+.cm-mode[hidden]{display:none}
+.cm-mode .seg{display:flex;flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:2px;gap:2px}
+.cm-mode .seg button{flex:1;border:0;background:none;padding:4px 6px;border-radius:5px;font:inherit;font-size:11.5px;
+  font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap}
+.cm-mode .seg button.on{background:var(--panel);color:var(--fg);box-shadow:0 1px 2px rgba(20,30,50,.14)}
+.cm-mode>span{white-space:nowrap}
