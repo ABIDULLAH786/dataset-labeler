@@ -906,7 +906,8 @@ def set_classes(req: ClassReq):
 
 @app.get("/api/frames")
 def frames(folder: str, status: str = "all", page: int = 1, per: int = 60, q: str = "",
-           was: str = "", cls: str = "", clsall: int = 0, szlt: float = 0, szge: float = 0,
+           was: str = "", cls: str = "", clsall: int = 0, clsonly: int = 0,
+           szlt: float = 0, szge: float = 0,
            wlt: float = 0, hlt: float = 0, wge: float = 0, hge: float = 0,
            group: int = 0, find: str = ""):
     """
@@ -959,6 +960,9 @@ def frames(folder: str, status: str = "all", page: int = 1, per: int = 60, q: st
                    and (wge <= 0 or bw >= wge) and (hge <= 0 or bh >= hge)}
             # several classes ticked: any of them by default; clsall=1 wants every one
             if not hit or (clsall and want - hit):
+                continue
+            # clsonly=1: "only these" - a frame that also holds an unticked class is left out
+            if clsonly and want and set(cls_) - want:
                 continue
         counts[st] += 1
         counts["all"] += 1

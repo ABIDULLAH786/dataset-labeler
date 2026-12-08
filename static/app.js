@@ -138,6 +138,22 @@ function syncUrl(push) {
   if (query) p.set('q', query);
   if (group !== null && view === 'gallery') p.set('group', group);
   if (wasF && status_ === 'deleted') p.set('was', wasF);
+  // gallery filters, so a reload or a shared link keeps them:
+  //   cls=1,2  only=0 (frames may also hold unticked classes)  match=all  size=lt20 | custom
+  //   cop=lt|ge  cw=30  ch=20 (custom W x H)
+  if (fcls !== '') {
+    p.set('cls', fcls);
+    if (!fclsOnly) p.set('only', '0');
+    if (fclsAll && fcls.includes(',')) p.set('match', 'all');
+  }
+  if (fsize) {
+    p.set('size', fsize);
+    if (fsize === 'custom') {
+      p.set('cop', fcop);
+      if (num(fw)) p.set('cw', num(fw));
+      if (num(fh)) p.set('ch', num(fh));
+    }
+  }
   if (view === 'annotate' && cur) p.set('frame', cur);
   const url = `#${view}?${p}`;
   if (location.hash === url) return;
@@ -158,6 +174,7 @@ async function restoreFromUrl() {
     page = +u.get('page') || 1;
     query = u.get('q') || '';
     wasF = WAS.some(w => w[0] === u.get('was')) ? u.get('was') : '';
+    readFiltersFromUrl(u);
     $('#search').value = query;
     $('#per').value = String(per);
     selected.clear();
@@ -170,6 +187,19 @@ async function restoreFromUrl() {
       setView('gallery');
     }
   } finally { restoring = false; }
+}
+function readFiltersFromUrl(u) {
+  const ids = (u.get('cls') || '').split(',').filter(x => /^\d+$/.test(x));
+  fcls = [...new Set(ids.map(Number))].sort((a, b) => a - b).join(',');
+  fclsOnly = u.get('only') !== '0';
+  fclsAll = u.get('match') === 'all';
+  fclsNone = false;
+  const sz = u.get('size') || '';
+  fsize = sz === 'custom' || SIZE_BANDS[sz] ? sz : '';
+  fcop = u.get('cop') === 'ge' ? 'ge' : 'lt';
+  fw = u.get('cw') || ''; fh = u.get('ch') || '';
+  $('#fsize').value = fsize; $('#fcop').value = fcop; $('#fw').value = fw; $('#fh').value = fh;
+  fillClassFilter(); syncFilterBar();
 }
 window.addEventListener('popstate', () => { if (folders.length) restoreFromUrl(); });
 
@@ -826,6 +856,7 @@ function renderScope() {
 /* Gallery box filters. SIZE_BANDS keeps the UI values and the query in one place so a new
  * band is one line. Both filters are per BOX and applied together, server side. */
 let fcls = '', fsize = '', unfiltered = {};   // fcls: ticked class ids, comma-separated; '' = every class
+let fclsOnly = true;                             // leave out frames that also hold an unticked class
 let fclsAll = false, fclsNone = false;   // fclsNone: 'All' unticked, nothing ticked yet (no filter)                             // several ticked: frame needs all of them, not any
 let fcop = 'lt', fw = '', fh = '';               // custom W x H: under / at least, empty = any
 const SIZE_BANDS = {lt10: {szlt: 10}, lt20: {szlt: 20}, ge20: {szge: 20}, ge35: {szge: 35}};
@@ -835,7 +866,7 @@ function framesUrl(p, find) {
          (group !== null ? '&group=1' : '') + (find ? `&find=${encodeURIComponent(find)}` : '') +
          `&page=${p}&per=${per}&q=${encodeURIComponent(query)}` +
          (status_ === 'deleted' && wasF ? `&was=${wasF}` : '') +
-         (fcls !== '' ? `&cls=${encodeURIComponent(fcls)}` + (fclsAll && fcls.includes(',') ? '&clsall=1' : '') : '') +
+         (fcls !== '' ? `&cls=${encodeURIComponent(fcls)}` + (fclsAll && fcls.includes(',') ? '&clsall=1' : '') + (fclsOnly ? '&clsonly=1' : '') : '') +
          (band.szlt ? `&szlt=${band.szlt}` : '') +
          (band.szge ? `&szge=${band.szge}` : '') + customQuery();
 }
@@ -886,8 +917,9 @@ function syncFilterBar() {
 const clsIds = () => fcls === '' ? [] : fcls.split(',').map(Number);
 function clsWords() {
   const ids = clsIds(), names = ids.map(nameOf);
-  if (ids.length <= 2) return names.join(fclsAll ? ' + ' : ' or ');
-  return `${ids.length} classes (${fclsAll ? 'all' : 'any'})`;
+  const w = ids.length <= 2 ? names.join(fclsAll ? ' + ' : ' or ')
+                            : `${ids.length} classes (${fclsAll ? 'all' : 'any'})`;
+  return fclsOnly ? `only ${w}` : w;
 }
 function fillClassFilter() {
   const ids = new Set(clsIds());
@@ -897,6 +929,8 @@ function fillClassFilter() {
   const all = $('#fclsall');
   all.checked = !ids.size && !fclsNone; all.indeterminate = ids.size > 0;
   $('#fclsmode').hidden = ids.size < 2;
+  $('#fclsonlyrow').hidden = !ids.size;
+  $('#fclsonly').checked = fclsOnly;
   $('#fclsmode').querySelectorAll('button').forEach(b =>
     b.classList.toggle('on', (b.dataset.m === 'all') === fclsAll));
   const label = !ids.size ? (fclsNone ? 'pick classes…' : 'any class') : ids.size === 1 ? nameOf([...ids][0]) : clsWords();
@@ -916,6 +950,7 @@ $('#fcls').onclick = () => {
 $('#fclslist').addEventListener('change', () =>
   setClassFilter([...$('#fclslist').querySelectorAll('input:checked')].map(i => +i.value)));
 $('#fclsall').addEventListener('change', e => { fclsNone = !e.target.checked; setClassFilter([]); });
+$('#fclsonly').addEventListener('change', e => { fclsOnly = e.target.checked; setClassFilter(clsIds()); });
 $('#fclsmode').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   fclsAll = b.dataset.m === 'all'; setClassFilter(clsIds());
@@ -949,7 +984,7 @@ for (const id of ['#fw', '#fh']) {
   $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); customChanged(true); } });
 }
 $('#fclear').onclick = () => {
-  fcls = ''; fclsNone = false; fsize = ''; fillClassFilter(); $('#fsize').value = '';
+  fcls = ''; fclsNone = false; fclsOnly = true; fsize = ''; fillClassFilter(); $('#fsize').value = '';
   fcop = 'lt'; fw = ''; fh = ''; $('#fcop').value = 'lt'; $('#fw').value = ''; $('#fh').value = '';
   page = 1; syncFilterBar(); loadFrames();
 };
