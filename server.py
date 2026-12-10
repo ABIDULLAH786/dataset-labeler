@@ -1299,6 +1299,13 @@ def load_detector(key: str):
         weights = str(coco_path())
     else:
         weights = MODEL_PATH
+        key = "model:" + str(MODEL_PATH)
+        if key in _models:
+            return _models[key]
+        for k in [k for k in _models if k.startswith("model:")]:   # one own model in memory
+            del _models[k]
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
     _models[key] = (YOLO(weights), 0 if torch.cuda.is_available() else "cpu")
     return _models[key]
 
@@ -1310,13 +1317,60 @@ def sources() -> dict:
     if NO_MODELS:
         off = "started with --no-model"
         return {"model": {"ok": False, "why": off}, "coco": {"ok": False, "why": off}}
-    model = ({"ok": False, "why": "no .pt in model/ - add best.pt (or any .pt) there"}
+    model = ({"ok": False, "why": "no .pt in model/ - add one there"}
              if not MODEL_PATH else
              {"ok": ul, "why": "" if ul else why_ul, "name": MODEL_INFO["name"],
               "from": MODEL_INFO["source"]})
     coco = {"ok": ul, "why": "" if ul else why_ul, "name": COCO_WEIGHTS,
             "downloaded": coco_path().exists()}
     return {"model": model, "coco": coco}
+
+
+def model_files() -> list:
+    """Every .pt in model/, in natural name order (v18-epoch-9 before v18-epoch-15), plus the
+    file given with --model if it lives elsewhere. Read fresh each time, so a file dropped into
+    model/ shows up without a restart."""
+    out = []
+    if MODEL_INFO.get("source") == "given" and MODEL_PATH:
+        out.append(Path(MODEL_PATH))
+    if MODEL_DIR.is_dir():
+        out += sorted((q for q in MODEL_DIR.glob("*.pt") if q.is_file()), key=lambda q: name_key(q.name))
+    seen, res = set(), []
+    for q in out:
+        if str(q.resolve()) not in seen:
+            seen.add(str(q.resolve())); res.append(q)
+    return res
+
+
+def _from(q: Path) -> str:
+    return "model/" if q.resolve().parent == MODEL_DIR.resolve() else "given"
+
+
+@app.get("/api/models")
+def list_models():
+    cur = str(Path(MODEL_PATH).resolve()) if MODEL_PATH else None
+    return {"current": MODEL_INFO["name"] if MODEL_PATH else None,
+            "models": [{"name": q.name, "size": q.stat().st_size, "mtime": q.stat().st_mtime,
+                        "from": _from(q),
+                        "current": str(q.resolve()) == cur} for q in model_files()]}
+
+
+class ModelReq(BaseModel):
+    name: str
+
+
+@app.post("/api/model")
+def set_model(req: ModelReq):
+    """Switch the weights "Your model" runs. Loaded on the next AI assist press."""
+    global MODEL_PATH
+    if NO_MODELS:
+        raise HTTPException(409, "started with --no-model")
+    for q in model_files():
+        if q.name == req.name:
+            MODEL_PATH = str(q.resolve())
+            MODEL_INFO.update(name=q.name, source=_from(q))
+            return {"ok": True, "sources": sources()}
+    raise HTTPException(404, f"no {req.name} in model/")
 
 
 @app.post("/api/ai")
@@ -1452,8 +1506,9 @@ def pick_model(explicit, off):
     Which weights AI assist uses, first match wins:
 
       1. --model / LABELLER_MODEL, if given
-      2. model/best.pt
-      3. the first *.pt in model/, by name
+      2. the first *.pt in model/, in natural name order
+    Any other .pt in model/ can be picked in the browser (AI assist -> Your model file).
+    Natural order: v18-epoch-9.pt comes before v18-epoch-15.pt.
     COCO (an Ultralytics YOLO11 trained on the 80 COCO classes) is a separate source in AI
     assist, downloaded on first use, so it is there with or without a model of your own.
 
@@ -1471,11 +1526,7 @@ def pick_model(explicit, off):
         MODEL_INFO.update(name=p.name, source="given")
         return str(p.resolve())
     if MODEL_DIR.is_dir():
-        pts = sorted(q for q in MODEL_DIR.glob("*.pt") if q.is_file())
-        best = MODEL_DIR / "best.pt"
-        if best.is_file():
-            MODEL_INFO.update(name="best.pt", source="model/")
-            return str(best)
+        pts = sorted((q for q in MODEL_DIR.glob("*.pt") if q.is_file()), key=lambda q: name_key(q.name))
         if pts:
             MODEL_INFO.update(name=pts[0].name, source="model/")
             return str(pts[0])
@@ -1493,8 +1544,8 @@ def main():
     ap.add_argument("--lock-base", action="store_true",
                     help="refuse to open any folder outside --base")
     ap.add_argument("--model", default=None,
-                    help="YOLO weights for AI assist (default: model/best.pt, else the first "
-                         ".pt in model/, else COCO)")
+                    help="YOLO weights for AI assist (default: the first .pt in model/ by "
+                         "name; any other can be picked in the browser)")
     ap.add_argument("--no-model", action="store_true",
                     help="AI assist without any model: motion and contrast only")
     ap.add_argument("--host", default="127.0.0.1")

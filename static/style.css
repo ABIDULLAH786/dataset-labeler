@@ -972,3 +972,16 @@ kbd{font-family:var(--mono);font-size:11px;background:var(--panel2);border:1px s
 .clsmenu .cm-only span{display:flex;flex-direction:column;font-weight:600}
 .clsmenu .cm-only small{font-weight:400;font-size:11.5px;color:var(--muted);margin-top:1px}
 .clsmenu .cm-only input{margin-top:2px}
+
+/* AI assist: which .pt "Your model" runs */
+.aipop .mfsec{display:flex;align-items:center;gap:6px;margin-top:6px;border-top:1px solid var(--line);padding-top:8px}
+.aipop .mfsec .n{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+.aipop .mflist{max-height:220px;overflow:auto;display:flex;flex-direction:column;gap:1px}
+.aipop .mfrow{display:flex;align-items:center;gap:7px;border:0;background:none;text-align:left;cursor:pointer;
+  padding:6px 8px;border-radius:6px;font:inherit;font-size:12px;color:var(--fg)}
+.aipop .mfrow:hover{background:var(--panel2)}
+.aipop .mfrow.cur{background:var(--accent-soft);font-weight:650}
+.aipop .mfrow:focus-visible{outline:2px solid var(--accent-edge);outline-offset:-2px}
+.aipop .mfr{width:10px;color:var(--accent-edge);font-size:9px;flex:none}
+.aipop .mfn{flex:1;min-width:0;font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aipop .mfs{font-family:var(--mono);font-size:10.5px;color:var(--muted);flex:none}

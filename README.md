@@ -114,8 +114,9 @@ Only needed for the model step of **AI assist**. Everything else works without i
 .venv/bin/pip install -r requirements-ai.txt
 ```
 
-Then put your YOLO weights in [model/](model/), ideally as `model/best.pt` (otherwise the
-first `.pt` there is used; `--model` or `LABELLER_MODEL` override both).
+Then put your YOLO weights in [model/](model/). Keep as many `.pt` files there as you like: the
+first by name is used to start with, and any other can be chosen under **Your model file** in the
+picker beside AI assist (`--model` or `LABELLER_MODEL` set the starting one instead).
 
 The picker beside **AI assist** chooses what it runs: **All sources**, **Your model**, **COCO
 default** or **Imaging only** (motion and contrast). Your model's finds are always listed first.

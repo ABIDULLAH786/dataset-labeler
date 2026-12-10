@@ -2505,8 +2505,43 @@ function renderAiSources() {
     `<div class="airow${o.v === aiUse ? ' cur' : ''}${i === aiHi ? ' hi' : ''}${o.ok ? '' : ' off'}" role="option"
           data-v="${o.v}" aria-selected="${o.v === aiUse}" aria-disabled="${!o.ok}"
           title="${esc(o.full ? `${o.full} - ${o.sub}` : o.sub)}">
-       <span class="ait">${esc(o.label)}</span><span class="ais">${esc(o.sub)}</span></div>`).join('');
+       <span class="ait">${esc(o.label)}</span><span class="ais">${esc(o.sub)}</span></div>`).join('') +
+    (modelList.length > 1 ? `<div class="cpsec mfsec">Your model file <span class="n">${modelList.length}</span></div>
+      <div class="mflist">${modelList.map(m =>
+        `<button type="button" class="mfrow${m.current ? ' cur' : ''}" data-m="${esc(m.name)}"
+                 title="${esc(m.name)} · ${(m.size / 1e6).toFixed(0)} MB · ${new Date(m.mtime * 1000).toLocaleString()}">
+           <span class="mfr">${m.current ? '●' : ''}</span><span class="mfn">${esc(m.name)}</span>
+           <span class="mfs">${(m.size / 1e6).toFixed(0)} MB</span></button>`).join('')}</div>` : '');
   $('#aisrc-pop').querySelectorAll('.airow').forEach(r => r.onclick = () => pickAiSource(r.dataset.v));
+  $('#aisrc-pop').querySelectorAll('.mfrow').forEach(b => b.onclick = () => pickModelFile(b.dataset.m));
+  const cur = $('#aisrc-pop .mfrow.cur');
+  if (cur && !$('#aisrc-pop').hidden) cur.scrollIntoView({block: 'nearest'});
+}
+
+/* ---- which .pt "Your model" runs. Every .pt in model/ is listed (natural name order); the
+ * server starts on the first. The pick is remembered in this browser and re-applied on load. */
+let modelList = [];
+async function loadModelList() {
+  try { modelList = (await api('/api/models')).models || []; } catch { modelList = []; }
+}
+async function pickModelFile(name, quiet) {
+  try {
+    const r = await post('/api/model', {name});
+    aiSources = r.sources || aiSources;
+    try { localStorage.setItem('dl-model', name); } catch {}
+    await loadModelList();
+    renderAiSources(); renderModelBadge();
+    if (!quiet) toast(`AI assist model: ${name} - loads on the next run`, 'ok');
+  } catch (e) { if (!quiet) toast('Could not switch model: ' + e.message, 'err'); }
+}
+function renderModelBadge() {
+  const sm = aiSources.model;
+  $('#modelbadge').textContent = sm.ok ? `model: ${shortName(sm.name)}` : 'no model in model/';
+  $('#modelbadge').title = sm.ok
+    ? `AI assist uses ${sm.name} (${sm.from === 'given' ? 'given with --model / LABELLER_MODEL' : 'from model/'}). Change it beside AI assist.`
+    : `Your model: ${sm.why}. COCO and imaging still work - pick them beside AI assist.`;
+  $('#modelbadge').classList.toggle('ok', !!sm.ok);
+  $('#modelbadge').classList.toggle('coco', false);
 }
 function pickAiSource(v) {
   const o = aiOptions().find(x => x.v === v);
@@ -2515,8 +2550,9 @@ function pickAiSource(v) {
   try { localStorage.setItem('dl-aisrc', aiUse); } catch {}
   closeAiPick(); renderAiSources();
 }
-function openAiPick() {
+async function openAiPick() {
   closeClassPick(); closeBoxMenu();
+  await loadModelList();                         // a .pt dropped into model/ shows up here
   aiHi = Math.max(0, aiOptions().findIndex(o => o.v === aiUse));
   renderAiSources();
   $('#aisrc-pop').hidden = false;
@@ -2534,6 +2570,7 @@ function closeAiPick() {
 $('#aisrc').onclick = () => $('#aisrc-pop').hidden ? openAiPick() : closeAiPick();
 $('#aisrc-pop').addEventListener('keydown', e => {
   e.stopPropagation();                           // keys belong to the list while it is open
+  if (e.target.closest && e.target.closest('.mfrow') && e.key !== 'Escape') return;   // model buttons: Enter/Space click them
   const opts = aiOptions();
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
@@ -2947,13 +2984,13 @@ function prefetchNextPage() {
   // your own model for AI assist, or why there is none
   aiSources = s.sources || aiSources;
   renderAiSources();
-  const sm = aiSources.model;
-  $('#modelbadge').textContent = sm.ok ? `model: ${shortName(sm.name)}` : 'no model in model/';
-  $('#modelbadge').title = sm.ok
-    ? `AI assist can use ${sm.name} (${sm.from === 'given' ? 'given with --model / LABELLER_MODEL' : 'from model/'})`
-    : `Your model: ${sm.why}. COCO and imaging still work - pick them beside AI assist.`;
-  $('#modelbadge').classList.toggle('ok', !!sm.ok);
-  $('#modelbadge').classList.toggle('coco', false);
+  renderModelBadge();
+  await loadModelList();
+  {                                              // re-apply the model picked last time
+    let want = null; try { want = localStorage.getItem('dl-model'); } catch {}
+    const cur = modelList.find(m => m.current);
+    if (want && cur && cur.name !== want && modelList.some(m => m.name === want)) await pickModelFile(want, true);
+  }
   if (root) {
     $('#rootpath').textContent = root;
     folders = await api('/api/folders');

@@ -4,13 +4,18 @@ Put the YOLO weights you want **AI assist** to use in this folder.
 
 ## Which file is used
 
-When the labeller starts, it picks your model as the first of these that exists:
+When the labeller starts, it uses:
 
 1. a file given with `--model path/to/weights.pt`, or the `LABELLER_MODEL` environment variable
-2. `model/best.pt`
-3. the first `*.pt` in this folder, sorted by name
+2. otherwise the first `*.pt` in this folder, by name. Names are compared with their numbers
+   as numbers, so `v18-epoch-9.pt` comes before `v18-epoch-15.pt`.
 
-So name your model `best.pt` if you keep more than one here. With a single `.pt`, any name works.
+You can keep as many `.pt` files here as you like and switch between them while you work: open
+the picker beside **AI assist** and choose one under **Your model file**. The list is read each
+time the picker opens, so a file copied in shows up without a restart. The new model loads on
+the next AI assist run, and the previous one is unloaded. Your pick is remembered in the
+browser and applied again on the next visit.
+
 The header shows the one in use (`model: <name>`), or `no model in model/`.
 
 ## Choosing what AI assist runs
